@@ -1,6 +1,6 @@
 # macOS 便携包（社区版）构建与分发
 
-> 状态：首个版本以 GitHub Actions 免费 runner 试跑，跑通后沉淀给 Pro 版复用。
+> 状态：**社区版全流程已在 GitHub Actions 免费 runner 跑通**（CI 冒烟：启动 → HTTP 200 → 停止 → 端口释放全过），产物 363MB。Pro 版按 §6 复用。
 > 更新：随每次踩坑持续补充「踩坑记录」一节。
 
 ## 1. 目标
@@ -44,7 +44,7 @@ TradingAgents-CN-macOS-v<版本>-arm64/
 
 ### 3.2 MongoDB：官方 tgz，砍到只剩 mongod
 
-- 下载 `https://fastdl.mongodb.org/mongodb-macos-arm64-7.0.14.tgz`（与 install.sh CI 验证过的同一 URL）。
+- 下载 `https://fastdl.mongodb.org/osx/mongodb-macos-arm64-7.0.14.tgz`（注意 `/osx/` 平台前缀，见踩坑 #4）。
 - 不启用 `--auth`，`.env` 必须把 `MONGODB_CONNECTION_STRING` 覆盖为无凭据连接串（保留占位凭据 = 认证失败，install.sh 已踩过）。
 
 ### 3.3 Redis：CI 源码编译
@@ -62,7 +62,7 @@ TradingAgents-CN-macOS-v<版本>-arm64/
 
 未经公证的 .command 与内嵌二进制带 quarantine 属性。**用户首次必须右键 → 打开**。已在「使用说明.txt」中置顶；后续如需免右键，需 Apple Developer 公证（$99/年），暂缓。
 
-### 3.5 模拟 Pro 编译（--compile-sim）
+### 3.6 模拟 Pro 编译（--compile-sim）
 
 Pro 版闭源分发的核心是把关键目录 Cython 编译成二进制扩展（Windows `.pyd` / macOS `.so`，见 Pro 仓 `scripts/deployment/compile_pro_complete.ps1`）。社区版 CI 没有这一步，但 Pro 复用打包管线时**编译产物能否正常启动**正是最大风险点。为此构建脚本提供 `--compile-sim <目录>`：对指定目录（如 `app/utils`）执行与 Pro 相同的 Cython 编译（`cython>=3` + 同款 compiler_directives，排除 `__init__.py`）→ 逐模块 import 验证 → 删源，再用同一个冒烟测试跑启动。**编译 → 删源 → 启动整条路径在免费 CI 上提前验证**，Pro 版发版时零试错成本。
 
@@ -95,7 +95,8 @@ GitHub Actions（开源仓免费额度）：`.github/workflows/macos-package.yml
 | 9 | 模块清单字面量生成时若用 `paste -sd, -` 拼接，整串会变成**一个**字符串塞进 `Extension(src=[整串])` → `ValueError: 'a,b,c.py' doesn't match any files` | 用 `printf '"%s",\n' "${MODS[@]}"` 逐行输出字面量再嵌入 heredoc |
 | 10 | macOS bash 3.2 中 `${mod//./\/}`（点→斜杠替换）会把替换串里的 `\/` 带出**字面反斜杠**，产出 `app\/utils\/x` 路径 → 文件明明存在却全部报「缺.so」（诊断 find 却能找到，症状极具迷惑性） | 斜杠路径直接从 `find` 结果收集（`MODPATHS`），只在需要点分模块名时用 `tr '/' '.'` 转换；不要在 bash 3.2 上做路径字符串手术 |
 | 11 | 后端主进程被 SIGTERM 后瞬间退出（`kill -0` 立即失败），但 8002 端口仍被占用：应用的 lifespan 启动时派生的**子进程继承了监听 socket fd**，主进程死了 socket 还在子进程手里 | stop.command 不能只信 pidfile：`lsof -ti tcp:$WEB_PORT -sTCP:LISTEN` 找出仍监听端口的全部 PID 兜底强杀 |
-| 12 | （待验证：artifact 上传大小限制） | （待补充） |
+| 12 | artifact 大小风险（内嵌 Python+MongoDB+Redis+前端，估计 500MB-1GB） | **实测 363MB**，upload-artifact 无压力（上限 256MB 的是 Actions 缓存，artifact 上限大得多） |
+| 13 | 全流程首次全绿耗时：前端构建 ~7min + 打包 ~6min + 编译模拟 ~1min + 冒烟 ~4min ≈ **18-20 分钟/次**（含下载与上传） | 后续构建因缓存与 runner 调度通常更快；社区版 CI 免费跑通即沉淀，Pro 复用零试错 |
 
 ## 6. Pro 版复用指南
 
