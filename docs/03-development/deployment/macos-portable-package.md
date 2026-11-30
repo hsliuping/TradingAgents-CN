@@ -80,7 +80,9 @@ GitHub Actions（开源仓免费额度）：`.github/workflows/macos-package.yml
 
 | # | 问题 | 解决 |
 |---|------|------|
-| 1 | （待 CI 首跑验证） | （待补充） |
+| 1 | 脚本从 python-build-standalone release API 过滤资产时写死 `-arm64-`，但资产名实际是 `-aarch64-`（aarch64 = arm64 的 GNU 命名），grep 无匹配 → `set -euo pipefail` 下静默退出，无报错信息 | 模式改为 `(aarch64\|x86_64)`；资产解析管道末尾加 `\|\| true`，并在失败时输出明确报错 |
+| 2 | GitHub 要求：workflow_dispatch 触发非默认分支时，workflow 文件必须**同时存在于默认分支**（main）才能注册 | workflow 文件同步一份到 main（内容不变，dispatch 时 `--ref community` 检出 community 分支） |
+| 3 | （待 CI 首跑验证） | （待补充） |
 
 ## 6. Pro 版复用指南
 
