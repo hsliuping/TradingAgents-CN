@@ -8,6 +8,9 @@ on:
         required: false
         default: ''
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: macos-latest
@@ -32,6 +35,7 @@ jobs:
       - name: Build macOS package
         env:
           VERSION_INPUT: ${{ inputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [[ -n "$VERSION_INPUT" ]]; then
             bash scripts/macos/build_macos_package.sh --version "$VERSION_INPUT"
@@ -51,5 +55,5 @@ jobs:
 
       - name: Summary
         run: |
-          ls -lh release/*.tar.gz
-          echo "管理员默认密码在构建日志的 ADMIN_DEFAULT_PASSWORD 行"
+          ls -lh release/*.tar.gz || true
+          echo "管理员默认密码在包内 .env 文件的 ADMIN_DEFAULT_PASSWORD 一行"
