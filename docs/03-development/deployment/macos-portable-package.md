@@ -88,7 +88,9 @@ GitHub Actions（开源仓免费额度）：`.github/workflows/macos-package.yml
 | 2 | GitHub 要求：workflow_dispatch 触发非默认分支时，workflow 文件必须**同时存在于默认分支**（main）才能注册 | workflow 文件同步一份到 main（内容不变，dispatch 时 `--ref community` 检出 community 分支） |
 | 3 | PBS `install_only` tarball 解压出的顶层目录就叫 `python`，脚本里 `mv runtime/python* runtime/python` 会把目录移进自己 → "Invalid argument" | 一律先解压到临时目录再 `mv`，避免 glob 匹配到目标自身 |
 | 4 | MongoDB 官方下载 URL 平台段不同：macOS 带 **`/osx/`** 前缀（`fastdl.mongodb.org/osx/mongodb-macos-arm64-7.0.14.tgz`），写成 `fastdl.mongodb.org/mongodb-macos-...` 会 ~3 秒快速 404，三次重试全挂 | 参照 install.sh 的 `DL_OS` 写法：linux → `/linux/`，darwin → `/osx/`；GitHub 侧 fail() 会打印重试日志，直接看 URL 即可定位 |
-| 5 | （待 CI 验证：Redis 源码编译 / tar 打包 / smoke test / artifact 上传） | （待补充） |
+| 5 | CI runner 默认 **C locale**，bash 会把 `$VAR` 后紧邻的全角字符（如 `$SIZE）` 里的 `）`）的 UTF-8 字节并入变量名 → `SIZE\ufffd: unbound variable`，报错行号还带偏移 | ①所有紧邻全角字符的展开加花括号 `${VAR}`；②脚本头 `export LC_ALL=en_US.UTF-8` 双保险。规律：**中文文案里嵌变量，一律写花括号** |
+| 6 | Redis 7.2.5 macOS runner 源码编译 ~41s（Xcode CLT 自带 clang），`make` 输出重定向到日志文件，失败时 tail 40 行 | 编译类步骤务必留日志文件，别吞到 /dev/null——CI 排错只能看文本 |
+| 7 | （待验证：编译模拟 --compile-sim / smoke test / artifact 上传） | （待补充） |
 
 ## 6. Pro 版复用指南
 

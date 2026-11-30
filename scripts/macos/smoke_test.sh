@@ -36,7 +36,7 @@ for i in $(seq 1 120); do
     [[ "$CODE" == "200" ]] && { READY=1; break; }
     sleep 1
 done
-[[ "$READY" -eq 1 ]] || { echo "[冒烟] 探活失败（最后 HTTP 状态: $CODE）" >&2; exit 1; }
+[[ "$READY" -eq 1 ]] || { echo "[冒烟] 探活失败（最后 HTTP 状态: ${CODE}）" >&2; exit 1; }
 say "HTTP 200 通过"
 
 say "停止服务..."

@@ -22,6 +22,7 @@
 #   PBS_TAG        python-build-standalone 发布 tag（默认 latest）
 # ============================================================================
 set -euo pipefail
+export LC_ALL=en_US.UTF-8
 
 VERSION=""
 SKIP_FRONTEND=0
@@ -68,7 +69,7 @@ download() { # download <url> <dest>
 # ---------------------------------------------------------------- 平台检查
 OS="$(uname -s)"
 ARCH="$(uname -m)"
-[[ "$OS" == "Darwin" ]] || fail "本脚本仅支持 macOS（当前: $OS）"
+[[ "$OS" == "Darwin" ]] || fail "本脚本仅支持 macOS（当前: ${OS}）"
 [[ "$ARCH" == "arm64" ]] || fail "v1 仅支持 Apple Silicon（arm64）；Intel Mac 请使用 Docker 版镜像"
 
 # ---------------------------------------------------------------- 1. 准备目录
@@ -81,7 +82,7 @@ ok "目录结构就绪: $PKG_DIR"
 # ---------------------------------------------------------------- 2. 同步源码
 step "[2/7] 同步源码"
 for d in app core tradingagents config prompts installer; do
-    [[ -d "$ROOT/$d" ]] || { warn "缺少目录 $d（跳过）"; continue; }
+    [[ -d "$ROOT/$d" ]] || { warn "缺少目录 ${d}（跳过）"; continue; }
     mkdir -p "$PKG_DIR/$d"
     ( cd "$ROOT/$d" && find . -name '__pycache__' -prune -o -name '*.pyc' -prune -o -type f -print0 \
         | tar --null -cf - . ) | tar -xf - -C "$PKG_DIR/$d"
@@ -113,7 +114,7 @@ PY_URL="$(curl -fsSL "${AUTH[@]}" "https://api.github.com/repos/astral-sh/python
     | grep -oE '"browser_download_url": "[^"]*"' \
     | grep -E "cpython-3\.11\.[0-9]+%2B[0-9]+-(aarch64|x86_64)-apple-darwin-install_only\.tar\.gz" | head -1 \
     | sed 's/.*": "//; s/"$//' || true)"
-[[ -n "$PY_URL" ]] || fail "未找到 python-build-standalone 的 arm64 install_only 资产（tag=$PBS_TAG）"
+[[ -n "$PY_URL" ]] || fail "未找到 python-build-standalone 的 arm64 install_only 资产（tag=${PBS_TAG}）"
 TMPX="$(mktemp -d)"
 download "$PY_URL" "$TMPX/python.tar.gz"
 tar -xzf "$TMPX/python.tar.gz" -C "$TMPX"
@@ -134,9 +135,9 @@ PIP_ARGS=(-m pip install --disable-pip-version-check --no-cache-dir -r "$PKG_DIR
 
 # ---------------------------------------------------------------- 4.6 模拟 Pro 编译
 if [[ -n "$COMPILE_SIM_DIR" ]]; then
-    step "[4.6/7] 模拟 Pro Cython 编译（目录: $COMPILE_SIM_DIR）"
+    step "[4.6/7] 模拟 Pro Cython 编译（目录: ${COMPILE_SIM_DIR}）"
     bash "$SCRIPT_DIR/compile_sim.sh" "$PKG_DIR" "$COMPILE_SIM_DIR" "$PY" \
-        || fail "模拟编译失败（真实 Pro 包会在此阻断，请检查 $COMPILE_SIM_DIR）"
+        || fail "模拟编译失败（真实 Pro 包会在此阻断，请检查 ${COMPILE_SIM_DIR}）"
 fi
 
 # ---------------------------------------------------------------- 5. MongoDB
@@ -226,7 +227,7 @@ EOF
 step "打包 tar.gz"
 ( cd "$OUT_DIR" && COPYFILE_DISABLE=1 tar -czf "$PKG_NAME.tar.gz" "$PKG_NAME" )
 SIZE="$(du -sh "$OUT_DIR/$PKG_NAME.tar.gz" | cut -f1)"
-ok "打包完成: release/$PKG_NAME.tar.gz（$SIZE）"
+ok "打包完成: release/$PKG_NAME.tar.gz（${SIZE}）"
 echo ""
 echo "管理员默认密码已写入包内 .env（ADMIN_DEFAULT_PASSWORD）。"
 echo "下一步可运行冒烟测试: bash scripts/macos/smoke_test.sh \"$PKG_DIR\""
