@@ -39,10 +39,11 @@ ok "待编译模块 ${#MODS[@]} 个: ${MODS[0]} ... ${MODS[${#MODS[@]}-1]}"
 # ---- 3. 生成 setup.py 并编译（编译指令与 Pro compile_pro_complete.ps1 一致）----
 step "Cython 编译（.so 就地生成）"
 SETUP_PY="setup_cython_sim.py"
-cat > "$SETUP_PY" <<'EOF'
+# 模块清单直接写入 setup.py（不能靠 sys.argv 传，否则 build_ext 会被当成模块名）
+MODS_LITERAL="$(printf '%s\n' "${MODS[@]}" | sed 's/"/\\"/g' | paste -sd, - | sed 's/^/"/; s/$/"/')"
+cat > "$SETUP_PY" <<EOF
 from setuptools import setup, Extension
 from Cython.Build import cythonize
-import os, sys
 
 DIRECTIVES = {
     "language_level": "3",
@@ -52,19 +53,18 @@ DIRECTIVES = {
     "wraparound": False,
 }
 
-def main():
-    modules = sys.argv[1:]
-    extensions = [
-        Extension(mod, [mod.replace(".", "/") + ".py"],
-                  extra_compile_args=["-O2"] if os.name != "nt" else ["/O2"])
-        for mod in modules
-    ]
-    setup(
-        name="tradingagents-cython-sim",
-        ext_modules=cythonize(extensions, compiler_directives=DIRECTIVES),
-    )
+MODULES = [$MODS_LITERAL]
 
-main()
+extensions = [
+    Extension(mod, [mod.replace(".", "/") + ".py"],
+              extra_compile_args=["-O2"])
+    for mod in MODULES
+]
+
+setup(
+    name="tradingagents-cython-sim",
+    ext_modules=cythonize(extensions, compiler_directives=DIRECTIVES),
+)
 EOF
 "$PY" "$SETUP_PY" build_ext --inplace >/dev/null || {
     echo "[编译模拟] Cython 编译失败（模块清单: ${MODS[*]}）" >&2; exit 1;

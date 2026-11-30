@@ -48,7 +48,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -z "$VERSION" ]] && VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
-PKG_NAME="TradingAgents-CN-macOS-v${VERSION}-arm64"
+PKG_NAME="TradingAgents-CN-macOS-v${VERSION#v}-arm64"
 PKG_DIR="$OUT_DIR/$PKG_NAME"
 
 step() { printf '\n==> %s\n' "$1"; }
