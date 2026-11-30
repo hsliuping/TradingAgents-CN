@@ -49,6 +49,12 @@ TradingAgents-CN macOS 便携包（社区版）
    → 本安装包仅支持 Apple Silicon（M1/M2/M3/M4 系列）。
      Intel 机型请使用 Docker 版镜像。
 
+7. 启动时报「cannot execute binary file」或内嵌组件提示「无法验证开发者」
+   → 这是 macOS 给下载文件加的隔离标记，打开「终端」执行
+     （把下面路径替换成你解压后的实际文件夹路径，直接把文件夹拖进终端即可）：
+     xattr -cr ~/Downloads/TradingAgents-CN-macOS-v*-arm64
+     然后重新双击「启动.command」
+
 五、卸载
 ----------------------------------------
 直接把整个文件夹拖入废纸篓即可，不会在系统其他位置残留文件。

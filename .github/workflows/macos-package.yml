@@ -55,5 +55,5 @@ jobs:
 
       - name: Summary
         run: |
-          ls -lh release/*.tar.gz
-          echo "管理员默认密码在构建日志的 ADMIN_DEFAULT_PASSWORD 行"
+          ls -lh release/*.tar.gz || true
+          echo "管理员默认密码在包内 .env 文件的 ADMIN_DEFAULT_PASSWORD 一行"

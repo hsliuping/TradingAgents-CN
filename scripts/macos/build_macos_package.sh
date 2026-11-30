@@ -146,7 +146,8 @@ step "[6/7] 源码编译 Redis $REDIS_VERSION"
 TMPX="$(mktemp -d)"
 download "https://download.redis.io/releases/redis-$REDIS_VERSION.tar.gz" "$TMPX/redis.tgz"
 tar -xzf "$TMPX/redis.tgz" -C "$TMPX"
-( cd "$TMPX/redis-$REDIS_VERSION" && make -j"$(sysctl -n hw.ncpu)" BUILD_TLS=no >/dev/null )
+( cd "$TMPX/redis-$REDIS_VERSION" && make -j"$(sysctl -n hw.ncpu)" BUILD_TLS=no >"$TMPX/build.log" 2>&1 ) \
+    || { tail -40 "$TMPX/build.log" >&2; fail "Redis 编译失败（完整日志: $TMPX/build.log）"; }
 cp "$TMPX/redis-$REDIS_VERSION/src/redis-server" "$PKG_DIR/runtime/redis/redis-server"
 cp "$TMPX/redis-$REDIS_VERSION/src/redis-cli" "$PKG_DIR/runtime/redis/redis-cli"
 chmod +x "$PKG_DIR/runtime/redis/redis-server" "$PKG_DIR/runtime/redis/redis-cli"
@@ -218,5 +219,5 @@ step "打包 tar.gz"
 SIZE="$(du -sh "$OUT_DIR/$PKG_NAME.tar.gz" | cut -f1)"
 ok "打包完成: release/$PKG_NAME.tar.gz（$SIZE）"
 echo ""
-echo "管理员默认密码见构建日志（ADMIN_DEFAULT_PASSWORD），用户首次登录后请修改。"
+echo "管理员默认密码已写入包内 .env（ADMIN_DEFAULT_PASSWORD）。"
 echo "下一步可运行冒烟测试: bash scripts/macos/smoke_test.sh \"$PKG_DIR\""
