@@ -54,6 +54,15 @@ if [[ -n "$MONGO_PID" ]] && kill -0 "$MONGO_PID" 2>/dev/null; then
     rm -f "$RUNTIME/mongod.pid"
 fi
 
+# ---- 1b. 兜底：后端可能派生子进程继承监听 socket（主进程已死但端口仍占用）----
+PORT_PIDS="$(lsof -ti tcp:"$WEB_PORT" -sTCP:LISTEN 2>/dev/null || true)"
+if [[ -n "$PORT_PIDS" ]]; then
+    say "端口 $WEB_PORT 仍被占用 (PID $(echo "$PORT_PIDS" | tr '\n' ' '))，强制结束..."
+    kill $PORT_PIDS 2>/dev/null || true
+    sleep 2
+    kill -9 $PORT_PIDS 2>/dev/null || true
+fi
+
 # ---- 校验 ----
 sleep 1
 LEFT=""
