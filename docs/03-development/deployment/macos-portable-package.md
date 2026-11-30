@@ -92,7 +92,8 @@ GitHub Actions（开源仓免费额度）：`.github/workflows/macos-package.yml
 | 6 | Redis 7.2.5 macOS runner 源码编译 ~41s（Xcode CLT 自带 clang），`make` 输出重定向到日志文件，失败时 tail 40 行 | 编译类步骤务必留日志文件，别吞到 /dev/null——CI 排错只能看文本 |
 | 7 | macOS runner 默认 bash 是 **3.2**（系统自带）：不支持负数数组下标（`${arr[-1]}` → "bad array subscript"）、不支持 `mapfile`/关联数组等 | 数组取末尾用 `${arr[${#arr[@]}-1]}`；或脚本头 `brew install bash` 换新 bash。Pro 复用时同样注意 |
 | 8 | Cython 生成的 setup.py 若用 `sys.argv[1:]` 传模块清单，`python setup.py build_ext --inplace` 会把 `build_ext` 当成模块名 → `ValueError: 'build_ext.py' doesn't match any files` | 模块清单直接写进生成的 setup.py（Python 字面量），不经过 argv 传递 |
-| 9 | （待验证：编译模拟产物启动 / smoke test / artifact 上传） | （待补充） |
+| 9 | 模块清单字面量生成时若用 `paste -sd, -` 拼接，整串会变成**一个**字符串塞进 `Extension(src=[整串])` → `ValueError: 'a,b,c.py' doesn't match any files` | 用 `printf '"%s",\n' "${MODS[@]}"` 逐行输出字面量再嵌入 heredoc |
+| 10 | （待验证：编译模拟产物启动 / smoke test / artifact 上传） | （待补充） |
 
 ## 6. Pro 版复用指南
 
