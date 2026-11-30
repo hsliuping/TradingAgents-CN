@@ -94,7 +94,8 @@ GitHub Actions（开源仓免费额度）：`.github/workflows/macos-package.yml
 | 8 | Cython 生成的 setup.py 若用 `sys.argv[1:]` 传模块清单，`python setup.py build_ext --inplace` 会把 `build_ext` 当成模块名 → `ValueError: 'build_ext.py' doesn't match any files` | 模块清单直接写进生成的 setup.py（Python 字面量），不经过 argv 传递 |
 | 9 | 模块清单字面量生成时若用 `paste -sd, -` 拼接，整串会变成**一个**字符串塞进 `Extension(src=[整串])` → `ValueError: 'a,b,c.py' doesn't match any files` | 用 `printf '"%s",\n' "${MODS[@]}"` 逐行输出字面量再嵌入 heredoc |
 | 10 | macOS bash 3.2 中 `${mod//./\/}`（点→斜杠替换）会把替换串里的 `\/` 带出**字面反斜杠**，产出 `app\/utils\/x` 路径 → 文件明明存在却全部报「缺.so」（诊断 find 却能找到，症状极具迷惑性） | 斜杠路径直接从 `find` 结果收集（`MODPATHS`），只在需要点分模块名时用 `tr '/' '.'` 转换；不要在 bash 3.2 上做路径字符串手术 |
-| 11 | （待验证：编译模拟产物启动 / smoke test / artifact 上传） | （待补充） |
+| 11 | 后端主进程被 SIGTERM 后瞬间退出（`kill -0` 立即失败），但 8002 端口仍被占用：应用的 lifespan 启动时派生的**子进程继承了监听 socket fd**，主进程死了 socket 还在子进程手里 | stop.command 不能只信 pidfile：`lsof -ti tcp:$WEB_PORT -sTCP:LISTEN` 找出仍监听端口的全部 PID 兜底强杀 |
+| 12 | （待验证：artifact 上传大小限制） | （待补充） |
 
 ## 6. Pro 版复用指南
 
