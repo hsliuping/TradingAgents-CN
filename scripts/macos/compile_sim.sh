@@ -66,9 +66,14 @@ setup(
     ext_modules=cythonize(extensions, compiler_directives=DIRECTIVES),
 )
 EOF
-"$PY" "$SETUP_PY" build_ext --inplace >/dev/null || {
+"$PY" "$SETUP_PY" build_ext --inplace 2>&1 | tail -30 || {
     echo "[编译模拟] Cython 编译失败（模块清单: ${MODS[*]}）" >&2; exit 1;
 }
+
+# ---- 3.5 诊断：定位 .so 实际落点 ----
+step "诊断：.so 落点"
+SO_HITS="$(find "$PKG_DIR" -name '*.so' -not -path '*/runtime/*' 2>/dev/null)"
+printf '  %s\n' "${SO_HITS:-（未找到任何 .so）}"
 
 # ---- 4. 断言产物存在 + 逐模块 import 验证 + 删源 ----
 FAILED=()
