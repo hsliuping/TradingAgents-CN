@@ -62,6 +62,10 @@ TradingAgents-CN-macOS-v<版本>-arm64/
 
 未经公证的 .command 与内嵌二进制带 quarantine 属性。**用户首次必须右键 → 打开**。已在「使用说明.txt」中置顶；后续如需免右键，需 Apple Developer 公证（$99/年），暂缓。
 
+### 3.5 模拟 Pro 编译（--compile-sim）
+
+Pro 版闭源分发的核心是把关键目录 Cython 编译成二进制扩展（Windows `.pyd` / macOS `.so`，见 Pro 仓 `scripts/deployment/compile_pro_complete.ps1`）。社区版 CI 没有这一步，但 Pro 复用打包管线时**编译产物能否正常启动**正是最大风险点。为此构建脚本提供 `--compile-sim <目录>`：对指定目录（如 `app/utils`）执行与 Pro 相同的 Cython 编译（`cython>=3` + 同款 compiler_directives，排除 `__init__.py`）→ 逐模块 import 验证 → 删源，再用同一个冒烟测试跑启动。**编译 → 删源 → 启动整条路径在免费 CI 上提前验证**，Pro 版发版时零试错成本。
+
 ## 4. 使用（构建机 / CI）
 
 ```bash

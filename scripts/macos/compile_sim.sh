@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# ============================================================================
+# compile_sim.sh - 模拟 Pro 版 Cython 编译步骤（社区版验证用）
+# ============================================================================
+# Pro 版发版时会把核心目录编译成二进制扩展（Windows 下 .pyd / macOS 下 .so），
+# 本脚本在社区版包里对指定目录做同样的 Cython 编译并删源，用于在免费 CI 上
+# 提前验证「编译 → 删源 → 启动」整条路径，让 Pro 版复用时零风险。
+#
+# 用法: compile_sim.sh <包目录> <相对目录> <python 可执行文件>
+# 行为: pip 装 cython/setuptools → setup.py cythonize 编译（.so 落源旁）→
+#       逐模块 import 验证 → 删除对应 .py 源文件与中间产物
+# ============================================================================
+set -euo pipefail
+
+PKG_DIR="$1"
+TARGET="$2"
+PY="$3"
+
+[[ -d "$PKG_DIR/$TARGET" ]] || { echo "[编译模拟] 目录不存在: $PKG_DIR/$TARGET" >&2; exit 1; }
+
+step() { printf '\n  ==> %s\n' "$1"; }
+ok()   { printf '  [OK] %s\n' "$1"; }
+
+# ---- 1. 编译工具 ----
+step "安装 cython / setuptools（装入内嵌 Python）"
+"$PY" -m pip install --disable-pip-version-check --no-cache-dir \
+    "cython>=3.0,<4" "setuptools>=68" | tail -1
+
+# ---- 2. 收集模块清单（排除 __init__.py，与 Pro 约定一致）----
+cd "$PKG_DIR"
+MODS=()
+while IFS= read -r f; do
+    mod="${f%.py}"; mod="${mod//\//.}"
+    MODS+=("$mod")
+done < <(find "$TARGET" -name '*.py' ! -name '__init__.py' | sort)
+[[ ${#MODS[@]} -gt 0 ]] || { echo "[编译模拟] 目录下无 .py 模块: $TARGET" >&2; exit 1; }
+ok "待编译模块 ${#MODS[@]} 个: ${MODS[0]} ... ${MODS[-1]}"
+
+# ---- 3. 生成 setup.py 并编译（编译指令与 Pro compile_pro_complete.ps1 一致）----
+step "Cython 编译（.so 就地生成）"
+SETUP_PY="setup_cython_sim.py"
+cat > "$SETUP_PY" <<'EOF'
+from setuptools import setup, Extension
+from Cython.Build import cythonize
+import os, sys
+
+DIRECTIVES = {
+    "language_level": "3",
+    "annotation_typing": False,
+    "embedsignature": False,
+    "boundscheck": False,
+    "wraparound": False,
+}
+
+def main():
+    modules = sys.argv[1:]
+    extensions = [
+        Extension(mod, [mod.replace(".", "/") + ".py"],
+                  extra_compile_args=["-O2"] if os.name != "nt" else ["/O2"])
+        for mod in modules
+    ]
+    setup(
+        name="tradingagents-cython-sim",
+        ext_modules=cythonize(extensions, compiler_directives=DIRECTIVES),
+    )
+
+main()
+EOF
+"$PY" "$SETUP_PY" build_ext --inplace >/dev/null || {
+    echo "[编译模拟] Cython 编译失败（模块清单: ${MODS[*]}）" >&2; exit 1;
+}
+
+# ---- 4. 断言产物存在 + 逐模块 import 验证 + 删源 ----
+FAILED=()
+for mod in "${MODS[@]}"; do
+    src="$PKG_DIR/${mod//./\/}.py"
+    base="${src%.py}"
+    ls "$base"*.so >/dev/null 2>&1 || { FAILED+=("$mod(缺.so)"); continue; }
+    ( cd "$PKG_DIR" && "$PY" -c "import $mod" ) || { FAILED+=("$mod(import失败)"); continue; }
+done
+[[ ${#FAILED[@]} -eq 0 ]] || { echo "[编译模拟] 验证失败: ${FAILED[*]}" >&2; exit 1; }
+
+for mod in "${MODS[@]}"; do
+    rm -f "$PKG_DIR/${mod//./\/}.py"          # 删源（模拟闭源分发）
+    rm -f "$PKG_DIR"/${mod//./\/}.c           # 删中间产物
+done
+rm -f "$SETUP_PY"
+rm -rf build
+ok "编译+验证通过，源码已删除（${#MODS[@]} 个 .so）"

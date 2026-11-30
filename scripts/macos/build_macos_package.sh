@@ -25,7 +25,9 @@ set -euo pipefail
 
 VERSION=""
 SKIP_FRONTEND=0
+COMPILE_SIM_DIR=""
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MONGO_VERSION="7.0.14"
 REDIS_VERSION="7.2.5"
 MONGO_PORT=27019
@@ -38,7 +40,8 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --version) VERSION="$2"; shift 2;;
         --skip-frontend) SKIP_FRONTEND=1; shift;;
-        -h|--help) sed -n '2,20p' "$0"; exit 0;;
+        --compile-sim) COMPILE_SIM_DIR="$2"; shift 2;;
+        -h|--help) sed -n '2,22p' "$0"; exit 0;;
         *) echo "未知参数: $1" >&2; exit 1;;
     esac
 done
@@ -129,6 +132,13 @@ PIP_ARGS=(-m pip install --disable-pip-version-check --no-cache-dir -r "$PKG_DIR
     && ok "关键依赖导入验证通过" \
     || fail "关键依赖导入失败（fastapi/uvicorn/pymongo/redis）"
 
+# ---------------------------------------------------------------- 4.6 模拟 Pro 编译
+if [[ -n "$COMPILE_SIM_DIR" ]]; then
+    step "[4.6/7] 模拟 Pro Cython 编译（目录: $COMPILE_SIM_DIR）"
+    bash "$SCRIPT_DIR/compile_sim.sh" "$PKG_DIR" "$COMPILE_SIM_DIR" "$PY" \
+        || fail "模拟编译失败（真实 Pro 包会在此阻断，请检查 $COMPILE_SIM_DIR）"
+fi
+
 # ---------------------------------------------------------------- 5. MongoDB
 step "[5/7] 内嵌 MongoDB $MONGO_VERSION"
 MONGO_PKG="mongodb-macos-arm64-$MONGO_VERSION.tgz"
@@ -195,7 +205,6 @@ with open(dst, "w", encoding="utf-8") as f:
 PY
 ok ".env 已生成（随机 JWT/CSRF 密钥与管理员密码）"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cp "$SCRIPT_DIR/start.command" "$PKG_DIR/启动.command"
 cp "$SCRIPT_DIR/stop.command" "$PKG_DIR/停止.command"
 cp "$SCRIPT_DIR/使用说明.txt" "$PKG_DIR/使用说明.txt"
