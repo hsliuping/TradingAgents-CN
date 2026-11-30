@@ -27,11 +27,14 @@ step "安装 cython / setuptools（装入内嵌 Python）"
     "cython>=3.0,<4" "setuptools>=68" | tail -1
 
 # ---- 2. 收集模块清单（排除 __init__.py，与 Pro 约定一致）----
+# 注意：macOS bash 3.2 的 ${mod//./\/} 替换会带出字面反斜杠，
+# 所以斜杠路径直接从 find 结果收集，不再做字符串转换
 cd "$PKG_DIR"
-MODS=()
+MODS=(); MODPATHS=()
 while IFS= read -r f; do
-    mod="${f%.py}"; mod="${mod//\//.}"
-    MODS+=("$mod")
+    MODPATH="${f%.py}"
+    MODPATHS+=("$MODPATH")
+    MODS+=("$(printf '%s' "$MODPATH" | tr '/' '.')")
 done < <(find "$TARGET" -name '*.py' ! -name '__init__.py' | sort)
 [[ ${#MODS[@]} -gt 0 ]] || { echo "[编译模拟] 目录下无 .py 模块: $TARGET" >&2; exit 1; }
 ok "待编译模块 ${#MODS[@]} 个: ${MODS[0]} ... ${MODS[${#MODS[@]}-1]}"
@@ -77,17 +80,19 @@ printf '  %s\n' "${SO_HITS:-（未找到任何 .so）}"
 
 # ---- 4. 断言产物存在 + 逐模块 import 验证 + 删源 ----
 FAILED=()
-for mod in "${MODS[@]}"; do
-    src="$PKG_DIR/${mod//./\/}.py"
-    base="${src%.py}"
-    ls "$base"*.so >/dev/null 2>&1 || { FAILED+=("$mod(缺.so)"); continue; }
-    ( cd "$PKG_DIR" && "$PY" -c "import $mod" ) || { FAILED+=("$mod(import失败)"); continue; }
+i=0
+while [[ $i -lt ${#MODS[@]} ]]; do
+    mod="${MODS[$i]}"
+    base="$PKG_DIR/${MODPATHS[$i]}"
+    ls "$base"*.so >/dev/null 2>&1 || { FAILED+=("$mod(缺.so)"); i=$((i+1)); continue; }
+    ( cd "$PKG_DIR" && "$PY" -c "import $mod" ) || { FAILED+=("$mod(import失败)"); i=$((i+1)); continue; }
+    i=$((i+1))
 done
 [[ ${#FAILED[@]} -eq 0 ]] || { echo "[编译模拟] 验证失败: ${FAILED[*]}" >&2; exit 1; }
 
-for mod in "${MODS[@]}"; do
-    rm -f "$PKG_DIR/${mod//./\/}.py"          # 删源（模拟闭源分发）
-    rm -f "$PKG_DIR"/${mod//./\/}.c           # 删中间产物
+for rel in "${MODPATHS[@]}"; do
+    rm -f "$PKG_DIR/$rel.py"                  # 删源（模拟闭源分发）
+    rm -f "$PKG_DIR/$rel.c"                   # 删中间产物
 done
 rm -f "$SETUP_PY"
 rm -rf build
