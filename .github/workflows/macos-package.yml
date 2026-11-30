@@ -47,6 +47,28 @@ jobs:
           [[ -n "$COMPILE_SIM_DIR" ]] && ARGS+=(--compile-sim "$COMPILE_SIM_DIR")
           bash scripts/macos/build_macos_package.sh "${ARGS[@]}"
 
+      - name: Assert package structure
+        run: |
+          PKG=$(ls -d release/TradingAgents-CN-macOS-v*-arm64 | head -1)
+          echo "== 顶层结构 =="
+          ls -la "$PKG"
+          for f in 启动.command 停止.command 使用说明.txt .env BUILD_INFO \
+                   frontend/index.html installer/run_server.py \
+                   runtime/python/bin/python3 runtime/mongodb/bin/mongod \
+                   runtime/redis/redis-server runtime/redis/redis-cli \
+                   data/mongodb data/redis data/uploads; do
+            [[ -e "$PKG/$f" ]] || { echo "MISSING: $f"; exit 1; }
+          done
+          echo "== 编译模拟产物 (.so) =="
+          SIM_DIR="${COMPILE_SIM_DIR:-}"
+          if [[ -n "$SIM_DIR" ]]; then
+            find "$PKG/$SIM_DIR" -name '*.so' | sort
+            LEFTOVER=$(find "$PKG/$SIM_DIR" -name '*.py' ! -name '__init__.py')
+            [[ -z "$LEFTOVER" ]] || { echo "源码未删净: $LEFTOVER"; exit 1; }
+          fi
+          echo "== 运行时体积 =="
+          du -sh "$PKG"/runtime/* "$PKG"/frontend
+
       - name: Smoke test
         run: bash scripts/macos/smoke_test.sh
 
