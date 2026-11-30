@@ -44,7 +44,7 @@ rm -f "$RUNTIME/redis.pid"
 # ---- 3. MongoDB ----
 MONGO_PID="$(cat "$RUNTIME/mongod.pid" 2>/dev/null || true)"
 if [[ -n "$MONGO_PID" ]] && kill -0 "$MONGO_PID" 2>/dev/null; then
-    say "停止 MongoDB (PID $MONGO_PID，优雅关闭需数秒)..."
+    say "停止 MongoDB (PID ${MONGO_PID}，优雅关闭需数秒)..."
     kill "$MONGO_PID" 2>/dev/null || true
     for _ in $(seq 1 30); do
         kill -0 "$MONGO_PID" 2>/dev/null || break

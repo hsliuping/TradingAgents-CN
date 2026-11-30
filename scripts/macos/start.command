@@ -27,7 +27,7 @@ say() { echo "[启动] $*"; }
 port_in_use() { nc -z 127.0.0.1 "$1" >/dev/null 2>&1; }
 
 if [[ ! -x "$PY" ]]; then
-    echo "[错误] 内嵌 Python 缺失: $PY（安装包可能不完整）" >&2
+    echo "[错误] 内嵌 Python 缺失: ${PY}（安装包可能不完整）" >&2
     exit 1
 fi
 
