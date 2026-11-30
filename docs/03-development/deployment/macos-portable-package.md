@@ -90,7 +90,11 @@ GitHub Actions（开源仓免费额度）：`.github/workflows/macos-package.yml
 
 Pro 版为闭源分发，差异点：
 
-1. **源码 → Cython 编译产物**：打包时把 `app/ core/ tradingagents/` 替换为编译后的 `.so`（Windows 便携版同款流程），或走我们既有的分发打包管线；其余结构不变。
-2. **runner 成本**：Pro 私有仓 Actions 按分钟计费且预算已 $0。策略：社区版脚本/workflow 原样复用（脚本本身开源可共享），Pro 发版时由维护者本机（Mac）跑一次 `build_macos_package.sh` 出包，或临时充值跑一次 CI——**产物构建一次即可长期分发**，构建耗时不再是每次发版的固定成本。
+1. **源码 → Cython 编译产物**：打包时把 `app/ core/ tradingagents/` 替换为编译后的 `.so`（Windows 便携版同款流程），或走我们既有的分发打包管线；其余结构不变。同步循环按目录递归复制，Pro 模块（`app/pro/`、`core/pro/`）天然包含，无需改脚本。
+2. **runner 成本**：Pro 私有仓 Actions 按分钟计费且预算已 $0。**macOS runner 按 10× 倍率扣分钟数**（Linux 1×、Windows 2×、macOS 10×），私有仓免费额度 2000 分钟/月 ≈ 200 macOS 分钟 ≈ 13 次完整构建。策略（按优先级）：
+   - 社区版把全流程跑通后，Pro 发版时用**本机 Mac 跑一次 `build_macos_package.sh`**（脚本自包含，零 CI 依赖），零分钟消耗；
+   - 或临时充值跑一次 CI（单次约 15 分钟 × 10 = 150 分钟额度）。
+   - 产物构建一次即可长期分发，构建耗时不再是每次发版的固定成本。
 3. **闭源依赖**：Pro 版 `core/pro/*` 整包剔除逻辑在同步源码时按既有规则处理（社区版无此目录，天然规避）。
-4. **文档**：Pro 仓库 `docs/03-development/deployment/` 下维护镜像文档，引用本文件 + Pro 专有差异。
+4. **workflow 触发**：Pro 仓 workflow 文件放默认分支（`main`/`pro-main` 对应的远程默认分支）注册 dispatch，构建分支再 checkout；`GITHUB_TOKEN` 权限 `contents: read` 即够。
+5. **文档**：Pro 仓库 `docs/03-development/deployment/` 下维护镜像文档，引用本文件 + Pro 专有差异。
