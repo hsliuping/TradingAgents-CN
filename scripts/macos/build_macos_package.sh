@@ -104,10 +104,12 @@ fi
 # ---------------------------------------------------------------- 4. 内嵌 Python
 step "[4/7] 内嵌 Python（python-build-standalone）"
 PY_DIR="$PKG_DIR/runtime/python"
-PY_URL="$(curl -fsSL "https://api.github.com/repos/astral-sh/python-build-standalone/releases/$PBS_TAG" \
+AUTH=(-H "Accept: application/vnd.github+json")
+if [[ -n "${GITHUB_TOKEN:-}" ]]; then AUTH+=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
+PY_URL="$(curl -fsSL "${AUTH[@]}" "https://api.github.com/repos/astral-sh/python-build-standalone/releases/$PBS_TAG" \
     | grep -oE '"browser_download_url": "[^"]*"' \
-    | grep -E "cpython-3\.11\.[0-9]+%2B[0-9]+-arm64-apple-darwin-install_only\.tar\.gz" | head -1 \
-    | sed 's/.*": "//; s/"$//')"
+    | grep -E "cpython-3\.11\.[0-9]+%2B[0-9]+-(aarch64|x86_64)-apple-darwin-install_only\.tar\.gz" | head -1 \
+    | sed 's/.*": "//; s/"$//' || true)"
 [[ -n "$PY_URL" ]] || fail "未找到 python-build-standalone 的 arm64 install_only 资产（tag=$PBS_TAG）"
 TMPX="$(mktemp -d)"
 download "$PY_URL" "$TMPX/python.tar.gz"
