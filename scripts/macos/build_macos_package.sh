@@ -133,7 +133,7 @@ PIP_ARGS=(-m pip install --disable-pip-version-check --no-cache-dir -r "$PKG_DIR
 step "[5/7] 内嵌 MongoDB $MONGO_VERSION"
 MONGO_PKG="mongodb-macos-arm64-$MONGO_VERSION.tgz"
 TMPX="$(mktemp -d)"
-download "https://fastdl.mongodb.org/$MONGO_PKG" "$TMPX/$MONGO_PKG"
+download "https://fastdl.mongodb.org/osx/$MONGO_PKG" "$TMPX/$MONGO_PKG"
 tar -xzf "$TMPX/$MONGO_PKG" -C "$TMPX"
 INNER="$(find "$TMPX" -mindepth 1 -maxdepth 1 -type d | head -1)"
 cp "$INNER/bin/mongod" "$PKG_DIR/runtime/mongodb/bin/mongod"

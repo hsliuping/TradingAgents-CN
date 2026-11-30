@@ -39,7 +39,7 @@ TradingAgents-CN-macOS-v<版本>-arm64/
 
 - 官方 python.org 的 macOS 安装包不是 relocatable 的；python-build-standalone 的 `install_only` 资产设计为「解压即用、可整体移动」。
 - **不要建 venv**：venv 的 `pyvenv.cfg` 里写死构建机绝对路径，用户移动文件夹后导入即坏。依赖直接装进 `runtime/python` 自身的 site-packages（等价于 Windows 嵌入式 Python 的做法）。
-- 资产名形如 `cpython-3.11.18+20261124-arm64-apple-darwin-install_only.tar.gz`；tag 每月滚动，**脚本动态从 release API 过滤**，不写死 URL。
+- 资产名形如 `cpython-3.11.18+20261124-aarch64-apple-darwin-install_only.tar.gz`（GNU 命名 aarch64 = arm64）；tag 每月滚动，**脚本动态从 release API 过滤**，不写死 URL。
 - macOS `.so` 扩展（uvicorn 等）wheel 均含 arm64 macOS 构建，pip 直装无源码编译。
 
 ### 3.2 MongoDB：官方 tgz，砍到只剩 mongod
@@ -83,7 +83,8 @@ GitHub Actions（开源仓免费额度）：`.github/workflows/macos-package.yml
 | 1 | 脚本从 python-build-standalone release API 过滤资产时写死 `-arm64-`，但资产名实际是 `-aarch64-`（aarch64 = arm64 的 GNU 命名），grep 无匹配 → `set -euo pipefail` 下静默退出，无报错信息 | 模式改为 `(aarch64\|x86_64)`；资产解析管道末尾加 `\|\| true`，并在失败时输出明确报错 |
 | 2 | GitHub 要求：workflow_dispatch 触发非默认分支时，workflow 文件必须**同时存在于默认分支**（main）才能注册 | workflow 文件同步一份到 main（内容不变，dispatch 时 `--ref community` 检出 community 分支） |
 | 3 | PBS `install_only` tarball 解压出的顶层目录就叫 `python`，脚本里 `mv runtime/python* runtime/python` 会把目录移进自己 → "Invalid argument" | 一律先解压到临时目录再 `mv`，避免 glob 匹配到目标自身 |
-| 4 | （待 CI 首跑验证） | （待补充） |
+| 4 | MongoDB 官方下载 URL 平台段不同：macOS 带 **`/osx/`** 前缀（`fastdl.mongodb.org/osx/mongodb-macos-arm64-7.0.14.tgz`），写成 `fastdl.mongodb.org/mongodb-macos-...` 会 ~3 秒快速 404，三次重试全挂 | 参照 install.sh 的 `DL_OS` 写法：linux → `/linux/`，darwin → `/osx/`；GitHub 侧 fail() 会打印重试日志，直接看 URL 即可定位 |
+| 5 | （待 CI 验证：Redis 源码编译 / tar 打包 / smoke test / artifact 上传） | （待补充） |
 
 ## 6. Pro 版复用指南
 
