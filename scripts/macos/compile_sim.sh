@@ -34,7 +34,7 @@ while IFS= read -r f; do
     MODS+=("$mod")
 done < <(find "$TARGET" -name '*.py' ! -name '__init__.py' | sort)
 [[ ${#MODS[@]} -gt 0 ]] || { echo "[编译模拟] 目录下无 .py 模块: $TARGET" >&2; exit 1; }
-ok "待编译模块 ${#MODS[@]} 个: ${MODS[0]} ... ${MODS[-1]}"
+ok "待编译模块 ${#MODS[@]} 个: ${MODS[0]} ... ${MODS[${#MODS[@]}-1]}"
 
 # ---- 3. 生成 setup.py 并编译（编译指令与 Pro compile_pro_complete.ps1 一致）----
 step "Cython 编译（.so 就地生成）"
