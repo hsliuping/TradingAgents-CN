@@ -97,6 +97,9 @@ GitHub Actions（开源仓免费额度）：`.github/workflows/macos-package.yml
 | 11 | 后端主进程被 SIGTERM 后瞬间退出（`kill -0` 立即失败），但 8002 端口仍被占用：应用的 lifespan 启动时派生的**子进程继承了监听 socket fd**，主进程死了 socket 还在子进程手里 | stop.command 不能只信 pidfile：`lsof -ti tcp:$WEB_PORT -sTCP:LISTEN` 找出仍监听端口的全部 PID 兜底强杀 |
 | 12 | artifact 大小风险（内嵌 Python+MongoDB+Redis+前端，估计 500MB-1GB） | **实测 363MB**，upload-artifact 无压力（上限 256MB 的是 Actions 缓存，artifact 上限大得多） |
 | 13 | 全流程首次全绿耗时：前端构建 ~7min + 打包 ~6min + 编译模拟 ~1min + 冒烟 ~4min ≈ **18-20 分钟/次**（含下载与上传） | 后续构建因缓存与 runner 调度通常更快；社区版 CI 免费跑通即沉淀，Pro 复用零试错 |
+| 14 | 本机直连 GitHub API 下载 363MB artifact 极慢/易断连（wsarecv connection reset） | 结构核验放 CI 内 `Assert package structure` 步骤完成（关键路径断言 + .so 清单 + 源码删净检查），不依赖本机下载 |
+| 15 | 冒烟日志确认 socket 继承兜底真实生效：stop 时「端口 8002 仍被占用 (PID 13756)」→ lsof 强杀 → 全部停止 | 兜底不是理论防御，CI 里每次冒烟都会命中（后端子进程确实继承 socket） |
+| 16 | WeasyPrint 在 macOS 包内检测失败（缺 libgobject）——**非致命**：属可选能力降级，与便携包无关（Windows 版同样降级） | 冒烟照常 HTTP 200；Excel/PDF 导出能力在无 GUI 依赖环境外的表现需真机验证 |
 
 ## 6. Pro 版复用指南
 
