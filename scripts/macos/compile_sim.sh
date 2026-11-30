@@ -40,7 +40,7 @@ ok "待编译模块 ${#MODS[@]} 个: ${MODS[0]} ... ${MODS[${#MODS[@]}-1]}"
 step "Cython 编译（.so 就地生成）"
 SETUP_PY="setup_cython_sim.py"
 # 模块清单直接写入 setup.py（不能靠 sys.argv 传，否则 build_ext 会被当成模块名）
-MODS_LITERAL="$(printf '%s\n' "${MODS[@]}" | sed 's/"/\\"/g' | paste -sd, - | sed 's/^/"/; s/$/"/')"
+MODS_LITERAL="$(printf '"%s",\n' "${MODS[@]}")"
 cat > "$SETUP_PY" <<EOF
 from setuptools import setup, Extension
 from Cython.Build import cythonize
