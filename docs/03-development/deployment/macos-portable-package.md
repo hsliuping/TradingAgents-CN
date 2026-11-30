@@ -1,0 +1,92 @@
+# macOS 便携包（社区版）构建与分发
+
+> 状态：首个版本以 GitHub Actions 免费 runner 试跑，跑通后沉淀给 Pro 版复用。
+> 更新：随每次踩坑持续补充「踩坑记录」一节。
+
+## 1. 目标
+
+给 Mac 用户提供与 Windows 绿色版同级的体验：**下载 → 解压 → 双击 → 浏览器自动打开，零命令行、零 Docker**。
+
+v1 仅支持 **Apple Silicon（arm64）**；Intel Mac 继续使用 Docker 版镜像（python-build-standalone 近期 release 已不再提供 x86_64 darwin 资产，Intel 兼容列为后续事项）。
+
+## 2. 产物结构
+
+```
+TradingAgents-CN-macOS-v<版本>-arm64/
+├── 启动.command              # 双击：mongod → redis → 后端 → 打开浏览器
+├── 停止.command              # 双击：优雅停止三服务
+├── 使用说明.txt              # Gatekeeper 右键打开、端口、常见问题
+├── BUILD_INFO                # 版本/构建信息
+├── app/ core/ tradingagents/ # 源码（包根目录即项目根，run_server.py 按 PROJECT_ROOT 定位）
+├── installer/run_server.py
+├── frontend/dist/            # 构建好的前端静态文件
+├── runtime/
+│   ├── python/               # python-build-standalone 3.11 + 依赖 site-packages
+│   ├── mongodb/bin/mongod    # MongoDB 官方 macOS tgz，只保留 mongod
+│   └── redis/redis-server    # CI 上源码编译（redis-cli 一并保留用于停止）
+├── data/
+│   ├── mongodb/              # dbpath（重启自动恢复）
+│   └── redis/                # 无持久化（--save "" --appendonly no）
+├── .env                      # 构建期生成：固定端口 + 随机 JWT/CSRF/管理员密码
+└── requirements.txt / VERSION / README.md / LICENSE / THIRD_PARTY_NOTICES.md
+```
+
+端口：**8002（主程序）/ 27019（MongoDB）/ 6381（Redis）**，与 Windows 绿色版一致，且避开 Mac 用户常见的 Homebrew 默认端口（27017/6379）。
+
+## 3. 关键技术决策（踩坑预防）
+
+### 3.1 内嵌 Python：python-build-standalone，不用 venv
+
+- 官方 python.org 的 macOS 安装包不是 relocatable 的；python-build-standalone 的 `install_only` 资产设计为「解压即用、可整体移动」。
+- **不要建 venv**：venv 的 `pyvenv.cfg` 里写死构建机绝对路径，用户移动文件夹后导入即坏。依赖直接装进 `runtime/python` 自身的 site-packages（等价于 Windows 嵌入式 Python 的做法）。
+- 资产名形如 `cpython-3.11.18+20261124-arm64-apple-darwin-install_only.tar.gz`；tag 每月滚动，**脚本动态从 release API 过滤**，不写死 URL。
+- macOS `.so` 扩展（uvicorn 等）wheel 均含 arm64 macOS 构建，pip 直装无源码编译。
+
+### 3.2 MongoDB：官方 tgz，砍到只剩 mongod
+
+- 下载 `https://fastdl.mongodb.org/mongodb-macos-arm64-7.0.14.tgz`（与 install.sh CI 验证过的同一 URL）。
+- 不启用 `--auth`，`.env` 必须把 `MONGODB_CONNECTION_STRING` 覆盖为无凭据连接串（保留占位凭据 = 认证失败，install.sh 已踩过）。
+
+### 3.3 Redis：CI 源码编译
+
+- `download.redis.io/releases/redis-7.2.5.tar.gz`，macOS runner 自带 Xcode CLT，`make -j` 两三分钟。
+- 不用 Homebrew：便携包不能依赖用户机器上的 brew。
+
+### 3.4 启动脚本用 .command + --fork/--daemonize + pidfile
+
+- 双击即 Terminal 执行；`mongod --fork --pidfile` 与 `redis-server --daemonize yes --pidfile` 保证双击后脚本立即返回、进程驻留。
+- 停止脚本按 pidfile kill，再兜底端口占用校验。
+- `TRADINGAGENTS_NO_BROWSER=1` 支持无 GUI（CI 冒烟测试用）。
+
+### 3.5 Gatekeeper
+
+未经公证的 .command 与内嵌二进制带 quarantine 属性。**用户首次必须右键 → 打开**。已在「使用说明.txt」中置顶；后续如需免右键，需 Apple Developer 公证（$99/年），暂缓。
+
+## 4. 使用（构建机 / CI）
+
+```bash
+# 完整构建（macOS arm64）
+bash scripts/macos/build_macos_package.sh
+bash scripts/macos/build_macos_package.sh --version 3.0.1 --skip-frontend
+
+# 冒烟测试（解压包目录传参，或自动找 release/ 下最新包）
+bash scripts/macos/smoke_test.sh
+```
+
+GitHub Actions（开源仓免费额度）：`.github/workflows/macos-package.yml`，
+`workflow_dispatch` 手动触发 → 前端构建 → 打包 → CI 内冒烟 → 上传 artifact（保留 14 天）。
+
+## 5. 踩坑记录（持续补充）
+
+| # | 问题 | 解决 |
+|---|------|------|
+| 1 | （待 CI 首跑验证） | （待补充） |
+
+## 6. Pro 版复用指南
+
+Pro 版为闭源分发，差异点：
+
+1. **源码 → Cython 编译产物**：打包时把 `app/ core/ tradingagents/` 替换为编译后的 `.so`（Windows 便携版同款流程），或走我们既有的分发打包管线；其余结构不变。
+2. **runner 成本**：Pro 私有仓 Actions 按分钟计费且预算已 $0。策略：社区版脚本/workflow 原样复用（脚本本身开源可共享），Pro 发版时由维护者本机（Mac）跑一次 `build_macos_package.sh` 出包，或临时充值跑一次 CI——**产物构建一次即可长期分发**，构建耗时不再是每次发版的固定成本。
+3. **闭源依赖**：Pro 版 `core/pro/*` 整包剔除逻辑在同步源码时按既有规则处理（社区版无此目录，天然规避）。
+4. **文档**：Pro 仓库 `docs/03-development/deployment/` 下维护镜像文档，引用本文件 + Pro 专有差异。
