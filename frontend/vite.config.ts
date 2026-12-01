@@ -1,12 +1,25 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
-import { existsSync, statSync, createReadStream, cpSync } from 'fs'
+import { existsSync, statSync, createReadStream, cpSync, readFileSync } from 'fs'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 const COURSE_IMAGES_DIR = resolve(__dirname, '../docs/07-courses/advanced/expanded/images')
+
+/** 解析应用版本：优先 VITE_APP_VERSION 环境变量，其次仓库根 VERSION 文件 */
+function resolveAppVersion(): string {
+  const fromEnv = (process.env.VITE_APP_VERSION || '').trim()
+  if (fromEnv) return fromEnv.replace(/^v/, '')
+  try {
+    const v = readFileSync(resolve(__dirname, '../VERSION'), 'utf-8').trim()
+    if (v) return v.replace(/^v/, '')
+  } catch {
+    // VERSION 文件缺失时走 fallback
+  }
+  return '3.0.0'
+}
 
 /** 开发时将 /course-images/* 映射到 docs 目录，构建后复制到 dist */
 function courseImagesPlugin() {
@@ -39,6 +52,9 @@ function courseImagesPlugin() {
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  define: {
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(resolveAppVersion()),
+  },
   plugins: [
     vue(),
     courseImagesPlugin(),
