@@ -68,6 +68,7 @@ class UnifiedLLMClient:
             LLMProvider.OLLAMA: OpenAICompatAdapter,
             LLMProvider.OPENROUTER: OpenAICompatAdapter,
             LLMProvider.MODELFLARE: OpenAICompatAdapter,
+            LLMProvider.X6: OpenAICompatAdapter,
         }
 
         if GOOGLE_AVAILABLE:

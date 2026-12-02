@@ -41,12 +41,166 @@ from app.utils.api_key_utils import truncate_api_key
 from app.core.jdyun import get_llm_max_retries, is_jdyun_mode
 
 # ============================================================================
-# 京东云 LLM 调用串行化（避免并行 Agent 同时调用触发 429 限流）
+# 京东云 / X6.AI 等按 IP 限流网关的 LLM 分厂家限速（保并行、不撞 429、互不干扰）
+#
+# 核心思路：限制"发送速率"而不是"并发数"，且各厂家独立配置——
+#   1. 发送节奏控制：每厂家独立按最小间隔放行请求，稳态速率 ≤ 各自上限
+#      （X6.AI 按 IP 约 120 次/分钟，默认 100 留余量；京东云网关宽松，默认 300）
+#   2. 在途并发上限：每厂家独立的在途并发信号量，防慢请求（推理模型 10-30s）堆积
+#   3. 429 安全网：每厂家独立冷却 + 指数退避重试（稳态速率内不应触发）
+# 厂家之间完全隔离：x6 撞限流冷却不会拖慢 jdyun，反之亦然。
+# 限速值优先级：厂家配置界面（llm_providers.rate_limit_per_minute，推荐）>
+#              环境变量兜底 > 0（不限速，默认）。
+# 环境变量（次/分钟，0=不限速）：
+#   LLM_RATE_LIMIT_X6_PER_MINUTE / LLM_RATE_LIMIT_JDYUN_PER_MINUTE（默认 0）
+#   LLM_RATE_LIMIT_DEFAULT_PER_MINUTE（默认 0）
+#   LLM_MAX_CONCURRENT_REQUESTS（默认 8，每厂家独立生效）
 # ============================================================================
-_jdyun_llm_semaphore = threading.Semaphore(1)
+def _env_rate(name: str, default: str) -> int:
+    """读取厂家限速环境变量（容错：空值/非法值回退默认）"""
+    raw = os.getenv(name, default) or default
+    try:
+        return int(float(raw))
+    except (TypeError, ValueError):
+        return int(default)
 
-# JDYun 429 重试间隔（秒）：逐次翻倍，从 3s 开始
-_JYDUN_RETRY_DELAYS = [3, 6, 12]
+
+_PROVIDER_RATE_LIMITS = {
+    "x6": _env_rate("LLM_RATE_LIMIT_X6_PER_MINUTE", "0"),
+    "jdyun": _env_rate("LLM_RATE_LIMIT_JDYUN_PER_MINUTE", "0"),
+}
+_LLM_DEFAULT_RATE_PER_MINUTE = _env_rate("LLM_RATE_LIMIT_DEFAULT_PER_MINUTE", "0")
+_LLM_MAX_CONCURRENT_REQUESTS = max(1, _env_rate("LLM_MAX_CONCURRENT_REQUESTS", "8"))
+_LLM_RETRY_DELAYS = [3, 6, 12]
+
+# 429 冷却间隔（秒）：连续限流时逐次翻倍，15s 起步、2 分钟封顶
+_LLM_COOLDOWN_DELAYS = [15, 30, 60, 120]
+
+
+def _resolve_provider_rate_limit(provider: str) -> int:
+    """解析厂家限速（次/分钟）。
+
+    优先级：厂家配置界面（llm_providers.rate_limit_per_minute）>
+            环境变量兜底 > 0（不限速，默认）。
+    DB 中厂家已存在且值为 0/未填 → 视为用户明确选择不限速，不再看环境变量。
+    """
+    key = str(provider or "").strip().lower()
+    try:
+        from tradingagents.config.database_manager import (
+            get_mongodb_client,
+            get_database_manager,
+        )
+
+        client = get_mongodb_client()
+        if client is not None:
+            db_name = "tradingagents"
+            try:
+                db_name = get_database_manager().mongodb_config.get("database", "tradingagents")
+            except Exception:
+                pass
+            doc = client[db_name]["llm_providers"].find_one(
+                {"name": key}, {"rate_limit_per_minute": 1, "_id": 0}
+            )
+            if doc is not None:
+                return max(0, int(doc.get("rate_limit_per_minute") or 0))
+    except Exception as e:
+        logger.debug(f"🔒 [限流保护] 读取厂家 {key} 限速配置失败，回退环境变量: {e}")
+    return _PROVIDER_RATE_LIMITS.get(key, _LLM_DEFAULT_RATE_PER_MINUTE)
+
+
+class _ProviderRateLimiter:
+    """单厂家的 LLM 限速器：发送节奏 + 在途并发 + 429 冷却（互不干扰）。
+
+    实例按厂家名全局唯一（见 _get_provider_limiter），线程安全。
+    """
+
+    def __init__(self, name: str, max_per_minute: int, max_concurrent: int):
+        self.name = name
+        self.max_per_minute = max_per_minute
+        self.min_interval = 60.0 / max_per_minute if max_per_minute > 0 else 0.0
+        # 发送节奏状态（time.monotonic 基准）
+        self.pacing_lock = threading.Lock()
+        self.next_send_time = 0.0
+        # 在途并发上限
+        self.concurrency_sem = threading.BoundedSemaphore(max_concurrent)
+        # 429 冷却状态（time.time() 基准）
+        self.cooldown_lock = threading.Lock()
+        self.cooldown_until = 0.0
+        self.consecutive_cooldowns = 0
+
+    def wait_cooldown(self) -> None:
+        """等待本厂家冷却结束（调用前检查）"""
+        with self.cooldown_lock:
+            until = self.cooldown_until
+            if until <= time.time():
+                self.consecutive_cooldowns = 0
+                return
+        remaining = until - time.time()
+        logger.info(f"🧊 [LLM限流] {self.name} 冷却中，等待 {remaining:.0f}s 后放行...")
+        time.sleep(remaining)
+
+    def trigger_cooldown(self, retry_after: float | None = None) -> None:
+        """429 后触发本厂家的全局冷却：期间该厂家所有 LLM 调用暂停"""
+        with self.cooldown_lock:
+            self.consecutive_cooldowns += 1
+            idx = min(self.consecutive_cooldowns - 1, len(_LLM_COOLDOWN_DELAYS) - 1)
+            delay = _LLM_COOLDOWN_DELAYS[idx]
+            if retry_after and retry_after > 0:
+                delay = max(delay, retry_after)
+            now = time.time()
+            # 连续限流：冷却叠加，避免冷却期满后又立刻打满
+            self.cooldown_until = max(now + delay, self.cooldown_until + delay / 2)
+        logger.warning(
+            f"⏸️ [LLM限流] {self.name} 检测到 429，冷却 "
+            f"{delay:.0f}s（连续限流第 {self.consecutive_cooldowns} 次）"
+        )
+
+    def acquire_send_slot(self) -> None:
+        """按本厂家发送间隔放行一个请求（平滑限速，不限制在途并发）。
+
+        冷却期内不放行，避免冷却期满瞬间突发打限流。
+        """
+        if self.min_interval <= 0:
+            self.wait_cooldown()
+            return
+        while True:
+            self.wait_cooldown()
+            with self.pacing_lock:
+                now = time.monotonic()
+                if now >= self.next_send_time:
+                    self.next_send_time = now + self.min_interval
+                    return
+                wait = self.next_send_time - now
+            time.sleep(min(wait, 1.0))
+
+
+# 厂家限速器注册表（按厂家名全局唯一）
+_provider_limiters = {}
+_provider_limiters_lock = threading.Lock()
+
+
+def _get_provider_limiter(provider: str) -> _ProviderRateLimiter:
+    """获取（或创建）厂家限速器实例，限速值厂家配置（DB）优先"""
+    key = str(provider or "").strip().lower()
+    rate = _resolve_provider_rate_limit(key)
+    with _provider_limiters_lock:
+        limiter = _provider_limiters.get(key)
+        if limiter is None:
+            limiter = _ProviderRateLimiter(key, rate, _LLM_MAX_CONCURRENT_REQUESTS)
+            _provider_limiters[key] = limiter
+            logger.info(
+                f"🔒 [限流保护] 厂家 {key} 限速器就绪："
+                f"{'不限速' if rate <= 0 else f'≤{rate} 次/分钟'}、在途≤{_LLM_MAX_CONCURRENT_REQUESTS}"
+            )
+        elif limiter.max_per_minute != rate:
+            # 厂家配置已修改（配置界面调整限速），热更新节奏参数
+            limiter.max_per_minute = rate
+            limiter.min_interval = 60.0 / rate if rate > 0 else 0.0
+            logger.info(
+                f"🔒 [限流保护] 厂家 {key} 限速调整为："
+                f"{'不限速' if rate <= 0 else f'≤{rate} 次/分钟'}"
+            )
+        return limiter
 
 
 def _is_rate_limit_error(exc: Exception) -> bool:
@@ -58,44 +212,117 @@ def _is_rate_limit_error(exc: Exception) -> bool:
     return "429" in msg or "rate limit" in msg or "too many requests" in msg
 
 
-class _JDYunRateLimitedLLM:
-    """JDYun 模式下的 LLM 代理：
-    1. 信号量确保同一时间只有一个 LLM 调用在飞行
-    2. 429 限流时用较长的间隔重试（3s/6s/12s）
+def _extract_retry_after(exc: Exception) -> float | None:
+    """从 Retry-After 响应头/响应体中提取冷却秒数"""
+    for holder in (getattr(exc, "response", None), exc):
+        headers = getattr(holder, "headers", None)
+        if headers and headers.get("retry-after"):
+            try:
+                return float(str(headers.get("retry-after")).strip())
+            except (TypeError, ValueError):
+                pass
+        body = getattr(holder, "body", None) or getattr(holder, "text", None)
+        if body and isinstance(body, str) and "retry-after" in body.lower():
+            import re
+
+            m = re.search(r"retry-after[\s:\"]*(\d+)", body, re.IGNORECASE)
+            if m:
+                return float(m.group(1))
+    return None
+
+
+def _guarded_llm_invoke(limiter, _invoke_callable, messages, *args, **kwargs):
+    """带厂家限速保护的 LLM 调用（保并行，分厂家隔离）。
+
+    流程：冷却等待 → 发送节奏放行 → 在途并发许可 → 调用。
+    遇 429 触发本厂家冷却并退避重试（安全网，稳态速率内不应触发）。
+    """
+    last_error = None
+    for attempt in range(1 + len(_LLM_RETRY_DELAYS)):
+        limiter.wait_cooldown()
+        limiter.acquire_send_slot()
+        if not limiter.concurrency_sem.acquire(timeout=300):
+            raise RuntimeError(
+                f"[LLM限流] 获取 {limiter.name} 在途并发许可超时（300s），可能存在泄漏"
+            )
+        try:
+            return _invoke_callable(messages, *args, **kwargs)
+        except Exception as exc:
+            last_error = exc
+            if _is_rate_limit_error(exc) and attempt < len(_LLM_RETRY_DELAYS):
+                limiter.trigger_cooldown(_extract_retry_after(exc))
+                delay = _LLM_RETRY_DELAYS[attempt]
+                logger.warning(
+                    f"⚠️ [LLM限流] {limiter.name} 遇到 429，{delay}s 后重试 "
+                    f"(第 {attempt+1}/{len(_LLM_RETRY_DELAYS)} 次)"
+                )
+                time.sleep(delay)
+            else:
+                raise
+        finally:
+            limiter.concurrency_sem.release()
+
+    raise last_error
+
+
+class _RateLimitedLLMProxy:
+    """限流网关 LLM 代理（分厂家限速，保留并行）。
+
+    同时覆盖 invoke 与 bind_tools 两个入口：v2 引擎的并行分析师
+    使用 self._llm.bind_tools(tools).invoke(messages) 做工具调用，
+    若只包装 invoke，bind_tools 返回的 Runnable 会绕过限流保护。
     """
 
-    def __init__(self, _llm):
+    def __init__(self, _llm, provider: str):
         self.__llm = _llm
+        self.__limiter = _get_provider_limiter(provider)
 
     def invoke(self, messages, *args, **kwargs):
-        last_error = None
-        for attempt in range(1 + len(_JYDUN_RETRY_DELAYS)):
-            logger.debug(f"⏳ [JDYun限流] 等待 LLM 调用许可...")
-            acquired = _jdyun_llm_semaphore.acquire(timeout=300)
-            if not acquired:
-                raise RuntimeError("[JDYun限流] 获取 LLM 调用许可超时（300s），可能存在死锁")
-            try:
-                logger.debug(f"✅ [JDYun限流] 获取 LLM 调用许可，开始调用 (attempt {attempt+1})")
-                return self.__llm.invoke(messages, *args, **kwargs)
-            except Exception as exc:
-                last_error = exc
-                if _is_rate_limit_error(exc) and attempt < len(_JYDUN_RETRY_DELAYS):
-                    delay = _JYDUN_RETRY_DELAYS[attempt]
-                    logger.warning(
-                        f"⚠️ [JDYun限流] 遇到 429 限流，{delay}s 后重试 "
-                        f"(第 {attempt+1}/{len(_JYDUN_RETRY_DELAYS)} 次)"
-                    )
-                    time.sleep(delay)
-                else:
-                    raise
-            finally:
-                _jdyun_llm_semaphore.release()
-                logger.debug(f"🔓 [JDYun限流] 释放 LLM 调用许可")
+        return _guarded_llm_invoke(self.__limiter, self.__llm.invoke, messages, *args, **kwargs)
 
-        raise last_error
+    def bind_tools(self, tools, *args, **kwargs):
+        return _RateLimitedBoundLLM(self.__llm.bind_tools(tools, *args, **kwargs), self.__limiter)
 
     def __getattr__(self, name):
         return getattr(self.__llm, name)
+
+
+class _RateLimitedBoundLLM:
+    """bind_tools 返回的 LangChain Runnable 的限流包装"""
+
+    def __init__(self, _bound, limiter):
+        self.__bound = _bound
+        self.__limiter = limiter
+
+    def invoke(self, messages, *args, **kwargs):
+        return _guarded_llm_invoke(self.__limiter, self.__bound.invoke, messages, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.__bound, name)
+
+
+def _maybe_wrap_rate_guard(llm, provider: str):
+    """按厂家配置决定是否包装限速代理（所有厂家统一入口）。
+
+    限速值取厂家配置界面（llm_providers.rate_limit_per_minute，DB 优先）；
+    jdyun/x6 即使不限速也保留 429 冷却保护；其他厂家填 >0 即启用。
+    """
+    _provider_key = str(provider or "").strip().lower()
+    _resolved_rate = _resolve_provider_rate_limit(_provider_key)
+    if _provider_key in ("jdyun", "x6") or _resolved_rate > 0:
+        # 限流网关：SDK 内部重试降为 1 次，429 由包装器长间隔处理
+        try:
+            if getattr(llm, "max_retries", None):
+                llm.max_retries = 1
+        except Exception:
+            pass
+        logger.info(
+            f"🔒 [限流保护] {provider} 限速："
+            f"{'不限速（仅429冷却保护）' if _resolved_rate <= 0 else f'≤{_resolved_rate} 次/分钟'}、"
+            f"在途≤{_LLM_MAX_CONCURRENT_REQUESTS}（厂家配置界面可调），429 时仅本厂家冷却"
+        )
+        return _RateLimitedLLMProxy(llm, provider)
+    return llm
 
 
 def _normalize_provider_qualified_model(provider: str, model: str) -> tuple[str, str]:
@@ -218,7 +445,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
         logger.info(f"🔑 [Google] 最终使用的 API Key: {truncate_api_key(google_api_key)}")
 
         # 传递 base_url 参数，使厂家配置的 default_base_url 生效
-        return ChatGoogleOpenAI(
+        _google_llm = ChatGoogleOpenAI(
             model=model,
             google_api_key=google_api_key,
             base_url=backend_url if backend_url else None,
@@ -226,6 +453,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
             max_tokens=max_tokens,
             timeout=timeout
         )
+        return _maybe_wrap_rate_guard(_google_llm, provider)
 
     elif provider.lower() == "dashscope":
         # 优先使用传入的 API Key，否则从环境变量读取
@@ -235,7 +463,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
         #logger.info(f"🔑 [DashScope] 最终使用的 API Key: {truncate_api_key(dashscope_api_key)}")
 
         # 传递 base_url 参数，使厂家配置的 default_base_url 生效
-        return ChatDashScopeOpenAI(
+        _dashscope_llm = ChatDashScopeOpenAI(
             model=model,
             api_key=dashscope_api_key,  # 🔥 传递 API Key
             base_url=backend_url if backend_url else None,  # 如果有自定义 URL 则使用
@@ -243,6 +471,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
             max_tokens=max_tokens,
             request_timeout=timeout
         )
+        return _maybe_wrap_rate_guard(_dashscope_llm, provider)
 
     elif provider.lower() == "deepseek":
         # 优先使用传入的 API Key，否则从环境变量读取
@@ -253,7 +482,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
         logger.info(f"✅ [DeepSeek] 最终参数: model={model}, temperature={temperature}, max_tokens={max_tokens}, timeout={timeout}s")
         logger.info(f"🔑 [DeepSeek] 最终使用的 API Key: {truncate_api_key(deepseek_api_key)}")
 
-        return ChatDeepSeek(
+        _deepseek_llm = ChatDeepSeek(
             model=model,
             api_key=deepseek_api_key,
             base_url=backend_url,
@@ -261,6 +490,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
             max_tokens=max_tokens,
             timeout=timeout
         )
+        return _maybe_wrap_rate_guard(_deepseek_llm, provider)
 
     elif provider.lower() == "zhipu":
         # 智谱AI处理
@@ -271,7 +501,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
         logger.info(f"✅ [Zhipu] 最终参数: model={model}, temperature={temperature}, max_tokens={max_tokens}, timeout={timeout}s")
         logger.info(f"🔑 [Zhipu] 最终使用的 API Key: {truncate_api_key(zhipu_api_key)}")
         
-        return create_openai_compatible_llm(
+        _zhipu_llm = create_openai_compatible_llm(
             provider="zhipu",
             model=model,
             api_key=zhipu_api_key,
@@ -282,8 +512,9 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
             max_retries=_base_max_retries,
             **_extra
         )
+        return _maybe_wrap_rate_guard(_zhipu_llm, provider)
 
-    elif provider.lower() in ["openai", "siliconflow", "openrouter", "aihubmix", "ollama", "jdyun", "modelflare"]:
+    elif provider.lower() in ["openai", "siliconflow", "openrouter", "aihubmix", "ollama", "jdyun", "modelflare", "x6"]:
         # 优先使用传入的 API Key，否则从环境变量读取
         if not api_key:
             if provider.lower() == "siliconflow":
@@ -309,9 +540,15 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
         else:
             logger.info(f"🔑 [{provider.capitalize()}] 最终使用的 API Key: None（将使用环境变量）")
 
-        # JDYun 模式：底层只保留 1 次快速重试（应对瞬时网络抖动），
-        # 429 限流由 _JDYunRateLimitedLLM 用长间隔处理
-        _max_retries = 1 if provider.lower() == "jdyun" else _base_max_retries
+        # 京东云 / X6.AI 等按 IP 限流的网关：底层只保留 1 次快速重试（应对瞬时网络抖动），
+        # 429 限流由限流包装器用长间隔处理（X6 按 IP 约 120 次/分钟，所有用户共享）。
+        # 限速值取厂家配置界面（llm_providers.rate_limit_per_minute）；
+        # 其他厂家只要配置了限速（>0）也启用包装器（含 429 冷却保护）。
+        _provider_key = provider.lower()
+        _resolved_rate = _resolve_provider_rate_limit(_provider_key)
+        _max_retries = (
+            1 if (_provider_key in ("jdyun", "x6") or _resolved_rate > 0) else _base_max_retries
+        )
         llm = ChatOpenAI(
             model=model,
             base_url=backend_url,
@@ -322,10 +559,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
             max_retries=_max_retries,
             **_extra
         )
-        if provider.lower() == "jdyun":
-            logger.info(f"🔒 [JDYun限流] 启用 LLM 调用串行化（避免并行 Agent 触发 429）")
-            return _JDYunRateLimitedLLM(llm)
-        return llm
+        return _maybe_wrap_rate_guard(llm, provider)
 
     elif provider.lower() in ["volcengine", "volcengine_coding"]:
         # 🔧 火山方舟：使用专用适配器，支持 reasoning_effort
@@ -336,7 +570,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
         if api_key:
             logger.info(f"🔑 [火山方舟] API Key: {truncate_api_key(api_key)}")
 
-        return create_openai_compatible_llm(
+        _volc_llm = create_openai_compatible_llm(
             provider=provider,
             model=model,
             api_key=api_key,
@@ -347,15 +581,17 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
             max_retries=_base_max_retries,
             **_extra
         )
+        return _maybe_wrap_rate_guard(_volc_llm, provider)
 
     elif provider.lower() == "anthropic":
-        return ChatAnthropic(
+        _anthropic_llm = ChatAnthropic(
             model=model,
             base_url=backend_url,
             temperature=temperature,
             max_tokens=max_tokens,
             timeout=timeout
         )
+        return _maybe_wrap_rate_guard(_anthropic_llm, provider)
 
     elif provider.lower() in ["qianfan", "custom_openai"]:
         logger.info(f"✅ [{provider.capitalize()}] 最终参数: model={model}, temperature={temperature}, max_tokens={max_tokens}, timeout={timeout}s")
@@ -364,7 +600,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
         else:
             logger.info(f"🔑 [{provider.capitalize()}] 最终使用的 API Key: None（将使用环境变量）")
         
-        return create_openai_compatible_llm(
+        _custom_llm = create_openai_compatible_llm(
             provider=provider,
             model=model,
             api_key=api_key,
@@ -375,6 +611,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
             max_retries=_base_max_retries,
             **_extra
         )
+        return _maybe_wrap_rate_guard(_custom_llm, provider)
 
     else:
         # 🔧 自定义厂家：使用 OpenAI 兼容模式
@@ -404,7 +641,7 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
         logger.info(f"✅ [{provider.capitalize()}] 最终参数: model={model}, temperature={temperature}, max_tokens={max_tokens}, timeout={timeout}s")
         logger.info(f"🔑 [{provider.capitalize()}] 最终使用的 API Key: {truncate_api_key(custom_api_key)}")
 
-        return ChatOpenAI(
+        _fallback_llm = ChatOpenAI(
             model=model,
             base_url=backend_url,
             api_key=custom_api_key,
@@ -414,10 +651,19 @@ def create_llm_by_provider(provider: str, model: str, backend_url: str, temperat
             max_retries=_base_max_retries,
             **_extra
         )
+        return _maybe_wrap_rate_guard(_fallback_llm, provider)
 
 
 class TradingAgentsGraph:
-    """Main class that orchestrates the trading agents framework."""
+    """⛔ 已废弃（v1.0 legacy）：v1.0 串行分析图主类。
+
+    v3.0 起所有执行入口已封堵（抛 RuntimeError / HTTP 400），
+    请勿在新代码中实例化本类；v2.0 新引擎请使用 core/workflow/builder.py。
+
+    注意：本模块的 create_llm / create_llm_by_provider 仍被 v2.0 引擎
+    （core/workflow/builder.py）复用，请勿整模块删除。
+    详见 docs/99-archive/deprecated-features/legacy-agents-deprecation.md
+    """
 
     def __init__(
         self,
@@ -434,6 +680,12 @@ class TradingAgentsGraph:
         """
         self.debug = debug
         self.config = config or DEFAULT_CONFIG
+
+        logger.warning(
+            "⛔ [已废弃] TradingAgentsGraph（v1.0 串行引擎）被实例化——"
+            "v3.0 起入口已封堵，新代码请勿使用。"
+            "详见 docs/99-archive/deprecated-features/legacy-agents-deprecation.md"
+        )
 
         # Update the interface's config
         set_config(self.config)

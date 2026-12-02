@@ -3442,6 +3442,22 @@ class ConfigService:
                   'capabilities': ['chat']}]
             },
             {
+                "provider": "x6",
+                "provider_name": "X6.AI",
+                "models": [{'name': 'zhipu/glm-5.3-flash-discount',
+                  'display_name': 'GLM 5.3 Flash Discount (X6.AI)',
+                  'description': '智谱 GLM 高速模型折扣版，经 X6.AI 网关路由（默认测试模型）',
+                  'context_length': 128000,
+                  'currency': 'CNY',
+                  'capabilities': ['chat', 'function_calling']},
+                 {'name': 'deepseek/deepseek-chat',
+                  'display_name': 'DeepSeek Chat (X6.AI)',
+                  'description': 'DeepSeek 对话模型，经 X6.AI 网关路由',
+                  'context_length': 128000,
+                  'currency': 'CNY',
+                  'capabilities': ['chat', 'function_calling']}]
+            },
+            {
                 "provider": "dashscope",
                 "provider_name": "通义千问（百炼）",
                 "models": [{'name': 'qwen4-max',
@@ -5342,7 +5358,8 @@ class ConfigService:
             "oneapi": "ONEAPI_API_KEY",
             "newapi": "NEWAPI_API_KEY",
             "custom_aggregator": "CUSTOM_AGGREGATOR_API_KEY",
-            "modelflare": "MODELFLARE_API_KEY"
+            "modelflare": "MODELFLARE_API_KEY",
+            "x6": "X6_API_KEY"
         }
 
         env_var = env_key_mapping.get(provider_name)
@@ -5662,6 +5679,15 @@ class ConfigService:
                     "api_doc_url": "https://docs.modelflare.dev/zh/quickstart/",
                     "default_base_url": "https://modelflare.dev/v1",
                     "supported_features": ["chat", "completion", "function_calling", "streaming"]
+                },
+                {
+                    "name": "x6",
+                    "display_name": "X6.AI",
+                    "description": "X6.AI聚合网关，一个Key直连Claude、GPT、Gemini、Grok及国产主流模型等100+模型，缓存命中保底91%，会员$5/月起，注册送8折、9折优惠券",
+                    "website": "https://x6.ai",
+                    "api_doc_url": "https://x6.ai/en/docs",
+                    "default_base_url": "https://api.x6.ai/v1",
+                    "supported_features": ["chat", "completion", "function_calling", "streaming"]
                 }
             ]
 
@@ -5740,8 +5766,13 @@ class ConfigService:
                 "message": "环境变量迁移失败"
             }
 
-    async def test_provider_api(self, provider_id: str) -> dict:
-        """测试厂家API密钥"""
+    async def test_provider_api(self, provider_id: str, overrides: Optional[Dict[str, Any]] = None) -> dict:
+        """测试厂家API密钥
+
+        overrides 支持表单尚未保存的凭据（添加/编辑对话框中直接测试用）：
+        api_key / base_url / test_model / display_name
+        """
+        overrides = overrides or {}
         try:
             print(f"🔍 测试厂家API - provider_id: {provider_id}")
 
@@ -5766,17 +5797,32 @@ class ConfigService:
                 provider_data = await providers_collection.find_one({"name": provider_id})
 
             if not provider_data:
-                return {
-                    "success": False,
-                    "message": f"厂家不存在 (ID: {provider_id})"
-                }
+                # 厂家尚未落库（添加模式）：直接用表单填写的凭据和测试模型进行测试
+                override_api_key = overrides.get("api_key")
+                if not override_api_key:
+                    return {
+                        "success": False,
+                        "message": f"厂家不存在 (ID: {provider_id})"
+                    }
+                return await self._test_provider_connection(
+                    provider_id,
+                    override_api_key,
+                    overrides.get("display_name") or provider_id,
+                    base_url_override=overrides.get("base_url"),
+                    test_model_override=overrides.get("test_model"),
+                )
 
             provider_name = provider_data.get("name")
             api_key = provider_data.get("api_key")
-            display_name = provider_data.get("display_name", provider_name)
+            display_name = overrides.get("display_name") or provider_data.get("display_name", provider_name)
 
-            # 🔥 判断数据库中的 API Key 是否有效
-            if not self._is_valid_api_key(api_key):
+            # 🔥 表单填写的 API Key 优先（编辑对话框中未保存的新密钥）
+            override_api_key = overrides.get("api_key")
+            if override_api_key:
+                api_key = override_api_key
+                print(f"✅ 使用表单填写的 {display_name} API密钥进行测试")
+            # 判断数据库中的 API Key 是否有效
+            elif not self._is_valid_api_key(api_key):
                 # 数据库中的 Key 无效，尝试从环境变量读取
                 env_api_key = self._get_env_api_key(provider_name)
                 if env_api_key:
@@ -5791,7 +5837,13 @@ class ConfigService:
                 print(f"✅ 使用数据库配置的 {display_name} API密钥")
 
             # 根据厂家类型调用相应的测试函数
-            test_result = await self._test_provider_connection(provider_name, api_key, display_name)
+            test_result = await self._test_provider_connection(
+                provider_name,
+                api_key,
+                display_name,
+                base_url_override=overrides.get("base_url"),
+                test_model_override=overrides.get("test_model"),
+            )
 
             return test_result
 
@@ -5802,7 +5854,14 @@ class ConfigService:
                 "message": f"测试失败: {str(e)}"
             }
 
-    async def _test_provider_connection(self, provider_name: str, api_key: str, display_name: str) -> dict:
+    async def _test_provider_connection(
+        self,
+        provider_name: str,
+        api_key: str,
+        display_name: str,
+        base_url_override: Optional[str] = None,
+        test_model_override: Optional[str] = None,
+    ) -> dict:
         """测试具体厂家的连接"""
         import asyncio
 
@@ -5823,7 +5882,8 @@ class ConfigService:
         db = await self._get_db()
         providers_collection = db.llm_providers
         provider_data = await providers_collection.find_one({"name": provider_name})
-        test_model = provider_data.get("test_model") if provider_data else None
+        # 表单填写的测试模型优先
+        test_model = test_model_override or (provider_data.get("test_model") if provider_data else None)
 
         llm_temperature = 0.1
         llm_max_tokens = 200
@@ -5893,14 +5953,14 @@ class ConfigService:
             # 聚合渠道（使用 OpenAI 兼容 API）
             if provider_name in ["302ai", "oneapi", "newapi", "custom_aggregator"]:
                 # 获取厂家的 base_url
-                base_url = provider_data.get("default_base_url") if provider_data else None
+                base_url = base_url_override or (provider_data.get("default_base_url") if provider_data else None)
                 return await asyncio.get_event_loop().run_in_executor(
                     None, self._test_openai_compatible_api, api_key, display_name, base_url, provider_name, test_model,
                     llm_temperature, llm_max_tokens, llm_timeout
                 )
             elif provider_name == "google":
                 # 获取厂家的 base_url
-                base_url = provider_data.get("default_base_url") if provider_data else None
+                base_url = base_url_override or (provider_data.get("default_base_url") if provider_data else None)
                 return await asyncio.get_event_loop().run_in_executor(None, self._test_google_api, api_key, display_name, base_url, test_model)
             elif provider_name == "deepseek":
                 return await asyncio.get_event_loop().run_in_executor(
@@ -5927,7 +5987,7 @@ class ConfigService:
                 # 🔥 通用的 OpenAI 兼容 API 测试
                 logger.info(f"🔍 使用 OpenAI 兼容 API 测试通用兼容厂家: {provider_name}")
                 # 获取厂家的 base_url
-                base_url = provider_data.get("default_base_url") if provider_data else None
+                base_url = base_url_override or (provider_data.get("default_base_url") if provider_data else None)
 
                 if not base_url:
                     return {
@@ -5943,7 +6003,7 @@ class ConfigService:
                 # 🔧 对于未知的自定义厂家，使用 OpenAI 兼容 API 测试
                 logger.info(f"🔍 使用 OpenAI 兼容 API 测试自定义厂家: {provider_name}")
                 # 获取厂家的 base_url
-                base_url = provider_data.get("default_base_url") if provider_data else None
+                base_url = base_url_override or (provider_data.get("default_base_url") if provider_data else None)
 
                 if not base_url:
                     return {
@@ -7065,6 +7125,10 @@ class ConfigService:
                     # Modelflare聚合网关使用官方示例模型进行测试
                     final_test_model = "gpt-5.6-sol"
                     logger.info(f"🔍 Modelflare使用测试模型: {final_test_model}")
+                elif provider_name == "x6":
+                    # X6.AI聚合网关使用默认测试模型
+                    final_test_model = "zhipu/glm-5.3-flash-discount"
+                    logger.info(f"🔍 X6.AI使用测试模型: {final_test_model}")
                 else:
                     logger.info(f"🔍 使用默认测试模型: {final_test_model}")
 

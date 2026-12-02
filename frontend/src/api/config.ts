@@ -20,6 +20,7 @@ export interface LLMProvider {
   default_base_url?: string
   embedding_model?: string  // 🔥 新增：Embedding 模型名称
   test_model?: string  // 🔥 新增：测试模型名称（用于测试API连接，如果未填写则使用系统默认值）
+  rate_limit_per_minute?: number  // LLM请求限速（次/分钟，0=不限速）
   api_key?: string  // 🔥 新增：API Key（可选，用于测试连接或覆盖环境变量）
   api_secret?: string  // 🔥 新增：API Secret（某些厂家需要，如百度千帆）
   extra_config?: {
@@ -255,9 +256,9 @@ export const configApi = {
     return ApiClient.post('/api/config/llm/providers/init-aggregators')
   },
 
-  // 测试厂家API
-  testProviderAPI(providerId: string): Promise<{ success: boolean; message: string; data?: any }> {
-    return ApiClient.post(`/api/config/llm/providers/${providerId}/test`)
+  // 测试厂家API（overrides 可携带表单尚未保存的凭据/测试模型，直接测试）
+  testProviderAPI(providerId: string, overrides?: { api_key?: string; base_url?: string; test_model?: string; display_name?: string }): Promise<{ success: boolean; message: string; data?: any }> {
+    return ApiClient.post(`/api/config/llm/providers/${encodeURIComponent(providerId)}/test`, overrides || {})
   },
 
   // 🔥 新增：获取所有支持 embedding 的厂家和模型列表

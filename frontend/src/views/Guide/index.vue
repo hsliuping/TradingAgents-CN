@@ -1,14 +1,7 @@
 <template>
   <div class="guide-page">
-    <!-- 欢迎标题 -->
+    <!-- 刷新进度 -->
     <div class="guide-header">
-      <h1 class="guide-title">
-        <el-icon><Document /></el-icon>
-        欢迎使用 TradingAgents-CN
-      </h1>
-      <p class="guide-subtitle">
-        {{ isJdyunModeRef ? '按照以下步骤完成初始设置，开始使用 AI 辅助股票分析' : '按照以下步骤完成初始设置，开始学习AI辅助股票分析技术' }}
-      </p>
       <el-button v-if="!loading" text type="primary" @click="loadAllStatus" class="refresh-btn">
         <el-icon><Refresh /></el-icon>
         刷新进度
@@ -179,7 +172,7 @@
               <p>系统支持多种主流大语言模型，推荐优先使用国内模型，您需要选择其中一个并获取API密钥：</p>
               <ul class="step-list">
                 <li>
-                  <strong>火山方舟：</strong>豆包大模型 Seed 系列（推荐国内用户）<br>
+                  <strong>火山方舟：</strong>豆包 Seed 2.x 系列模型（推荐国内用户）<br>
                   <span style="font-size: 13px; color: var(--el-text-color-secondary);">感谢字节火山引擎赞助本项目！注册即领2500万Tokens</span>
                   <div class="register-link-wrapper">
                     <el-link href="https://www.volcengine.com/product/ark?utm_campaign=hw&utm_content=TradingAgents-CN&utm_medium=devrel-1&utm_source=OWO&utm_term=TradingAgents-CN" target="_blank" type="primary" :underline="false" class="register-link">
@@ -189,7 +182,7 @@
                   </div>
                 </li>
                 <li>
-                  <strong>DeepSeek：</strong>DeepSeek-V4-Pro、V4-Flash模型（推荐国内用户）
+                  <strong>DeepSeek：</strong>deepseek-chat、deepseek-reasoner 系列（推荐国内用户）
                   <div class="register-link-wrapper">
                     <el-link href="https://platform.deepseek.com/" target="_blank" type="primary" :underline="false" class="register-link">
                       <el-icon><Link /></el-icon>
@@ -197,13 +190,22 @@
                     </el-link>
                   </div>
                 </li>
-                <li><strong>智谱AI：</strong>GLM-5、GLM-5.2 等模型</li>
-                <li><strong>OpenAI：</strong>GPT-5、GPT-5.4 等模型</li>
-                <li><strong>Claude：</strong>Claude Opus 5、Opus 4.8 等模型</li>
-                <li><strong>其他：</strong>Kimi、小米 MiMo、AIHubMix、硅基流动等</li>
+                <li>
+                  <strong>X6.AI：</strong>聚合网关，一把 Key 调用 GLM、DeepSeek、Claude 等多厂模型（推荐国内用户）
+                  <div class="register-link-wrapper">
+                    <el-link href="https://x6.ai" target="_blank" type="primary" :underline="false" class="register-link">
+                      <el-icon><Link /></el-icon>
+                      立即注册 X6.AI 账号
+                    </el-link>
+                  </div>
+                </li>
+                <li><strong>智谱AI：</strong>GLM-5.3 等系列模型</li>
+                <li><strong>OpenAI：</strong>GPT 系列模型</li>
+                <li><strong>Claude：</strong>Claude 系列模型</li>
+                <li><strong>聚合网关：</strong>Modelflare、302.AI、AIHubMix、硅基流动等</li>
                 <li><strong>本地模型：</strong>Ollama（无需 API Key，本地部署）</li>
               </ul>
-              <p class="step-tip">💡 提示：国内用户推荐优先使用火山方舟或 DeepSeek，访问速度更快，使用更稳定</p>
+              <p class="step-tip">💡 提示：国内用户推荐优先使用火山方舟或 DeepSeek；如果想用一个 Key 调用多家模型，推荐 X6.AI 聚合网关</p>
               </template>
             </div>
           </template>
@@ -440,7 +442,6 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  Document,
   Setting,
   Refresh,
   Search,
@@ -667,34 +668,9 @@ const goToLicense = () => {
   padding: 40px 24px;
 
   .guide-header {
-    text-align: center;
-    margin-bottom: 48px;
-
-    .refresh-btn {
-      margin-top: 12px;
-    }
-
-    .guide-title {
-      font-size: 36px;
-      font-weight: 700;
-      color: var(--el-text-color-primary);
-      margin: 0 0 16px 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-
-      .el-icon {
-        font-size: 40px;
-        color: var(--el-color-primary);
-      }
-    }
-
-    .guide-subtitle {
-      font-size: 18px;
-      color: var(--el-text-color-regular);
-      margin: 0;
-    }
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 16px;
   }
 
   .steps-container {
@@ -914,22 +890,6 @@ const goToLicense = () => {
   .guide-page {
     padding: 24px 16px;
 
-    .guide-header {
-      .guide-title {
-        font-size: 28px;
-        flex-direction: column;
-        gap: 8px;
-
-        .el-icon {
-          font-size: 32px;
-        }
-      }
-
-      .guide-subtitle {
-        font-size: 16px;
-      }
-    }
-
     .steps-container {
       :deep(.el-steps) {
         .el-step__head {
@@ -965,7 +925,6 @@ const goToLicense = () => {
     }
   }
 }
-</style>
 
 // 京东云版引导样式
 .jdyun-ready-list {
@@ -1012,3 +971,4 @@ const goToLicense = () => {
     margin-top: 16px;
   }
 }
+</style>

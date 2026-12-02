@@ -147,6 +147,17 @@ async def init_providers():
             "test_model": "gpt-5.6-sol",
             "is_active": True,
             "supported_features": ["chat", "completion", "function_calling", "streaming"]
+        },
+        {
+            "name": "x6",
+            "display_name": "X6.AI",
+            "description": "X6.AI聚合网关，一个Key直连Claude、GPT、Gemini、Grok及国产主流模型等100+模型，缓存命中保底91%，会员$5/月起，注册送8折、9折优惠券",
+            "website": "https://x6.ai",
+            "api_doc_url": "https://x6.ai/en/docs",
+            "default_base_url": "https://api.x6.ai/v1",
+            "test_model": "zhipu/glm-5.3-flash-discount",
+            "is_active": True,
+            "supported_features": ["chat", "completion", "function_calling", "streaming"]
         }
     ]
     

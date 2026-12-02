@@ -112,6 +112,7 @@
               >
                 <el-option label="火山方舟（推荐，国产稳定）" value="volcengine" />
                 <el-option label="DeepSeek（推荐，性价比高）" value="deepseek" />
+                <el-option label="X6.AI（推荐，一把Key调用多厂模型）" value="x6" />
                 <el-option label="通义千问" value="dashscope" />
                 <el-option label="OpenAI" value="openai" />
                 <el-option label="Google Gemini" value="google" />
@@ -411,6 +412,10 @@ const availableModels = computed(() => {
       { label: 'deepseek-chat', value: 'deepseek-chat' },
       { label: 'deepseek-coder', value: 'deepseek-coder' }
     ],
+    x6: [
+      { label: 'zhipu/glm-5.3-flash-discount', value: 'zhipu/glm-5.3-flash-discount' },
+      { label: 'deepseek/deepseek-chat', value: 'deepseek/deepseek-chat' }
+    ],
     dashscope: [
       { label: 'qwen-turbo', value: 'qwen-turbo' },
       { label: 'qwen-plus', value: 'qwen-plus' },
@@ -457,6 +462,7 @@ const getProviderName = (provider: string) => {
   const names: Record<string, string> = {
     volcengine: '火山方舟',
     deepseek: 'DeepSeek',
+    x6: 'X6.AI',
     dashscope: '通义千问',
     openai: 'OpenAI',
     google: 'Google Gemini'
@@ -468,6 +474,7 @@ const getProviderHelp = (provider: string) => {
   const helps: Record<string, string> = {
     volcengine: '注册火山引擎账号，注册即领2500万Tokens，享豆包模型',
     deepseek: '注册 DeepSeek 账号，在控制台创建 API Key',
+    x6: '注册 X6.AI 账号获取 API Key，一个密钥可调用 DeepSeek、GLM、Claude 等多厂模型',
     dashscope: '注册阿里云账号，开通百炼服务，获取 API 密钥',
     openai: '注册 OpenAI 账号，在 API Keys 页面创建密钥',
     google: '注册 Google Cloud 账号，启用 Gemini API'
@@ -479,6 +486,7 @@ const getProviderUrl = (provider: string) => {
   const urls: Record<string, string> = {
     volcengine: 'https://www.volcengine.com/product/ark?utm_campaign=hw&utm_content=TradingAgents-CN&utm_medium=devrel-1&utm_source=OWO&utm_term=TradingAgents-CN',
     deepseek: 'https://platform.deepseek.com/',
+    x6: 'https://x6.ai',
     dashscope: 'https://dashscope.aliyun.com/',
     openai: 'https://platform.openai.com/',
     google: 'https://ai.google.dev/'

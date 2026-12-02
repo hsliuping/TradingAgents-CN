@@ -34,7 +34,7 @@ class BatchStatus(str, Enum):
 
 class AnalysisEngine(str, Enum):
     """分析引擎类型"""
-    LEGACY = "legacy"       # 旧引擎: TradingAgentsGraph
+    LEGACY = "legacy"       # 旧引擎: TradingAgentsGraph（v3.0 起已停用，路由层拒绝）
     UNIFIED = "unified"     # 新引擎: UnifiedAnalysisService + WorkflowEngine
     V2 = "v2"               # v2.0引擎: 使用v2.0工作流模板
 
@@ -49,9 +49,10 @@ class AnalysisParameters(BaseModel):
     - 深度: 4级 - 深度分析 (10-15分钟)
     - 全面: 5级 - 全面分析 (15-25分钟)
 
-    引擎选择 (AB 测试):
-    - legacy: 使用旧引擎 TradingAgentsGraph (默认)
-    - unified: 使用新的统一引擎 WorkflowEngine (LangGraph 动态构建)
+    引擎选择:
+    - v2: v2.0 引擎（默认，并行工作流）
+    - unified: 统一引擎 WorkflowEngine (LangGraph 动态构建)
+    - legacy: 旧引擎 TradingAgentsGraph（v3.0 起已停用，路由层返回 400）
     """
     market_type: str = "A股"
     analysis_date: Optional[datetime] = None

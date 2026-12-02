@@ -20,6 +20,9 @@
 <p><sub><b>缓存补偿是一大亮点：</b>部分 OpenAI 价格优先、稳定和高级分组提供每日 65%、75%、85% 的缓存命中率保障，符合条件的请求没达到目标的，平台补偿差额，结算后可在用量看板查看。</sub></p>
 <p><sub><b>特惠活动：</b>单笔充值 US$20 即可解锁 0.015 倍价格倍率的 GPT 特惠分组，单笔充值 US$50 即可解锁 0.03 倍价格倍率的 Claude 特惠分组。通过 <a href="https://modelflare.dev/sign-up?utm_source=github&utm_campaign=tradingagents-cn">专属链接注册</a>即可参与。</sub></p>
 
+<p align="center"><b>赞助合作 · X6.AI</b></p>
+<p><sub>感谢 <a href="https://x6.ai">X6.AI</a> 赞助本项目！X6.AI：一个 Key 直连 Claude、GPT、Gemini、Grok 及国产主流模型等 100+ 模型，缓存命中保底 91%。客户端一键下载登录、免配置，会员 $5/月起，支持支付宝、Visa、万事达。通过 <a href="https://x6.ai">专属链接注册</a>，送 8 折、9 折优惠券。</sub></p>
+
 ## 致敬源项目
 
 感谢 [Tauric Research](https://github.com/TauricResearch) 团队创造的革命性多智能体交易框架 [TradingAgents](https://github.com/TauricResearch/TradingAgents)！
