@@ -1,4 +1,11 @@
-# TradingAgents/graph/setup.py
+"""TradingAgents/graph/setup.py — ⛔ 已废弃（v1.0 legacy）
+
+构建 v1.0 串行分析图（START→分析师串行链→辩论→风控链，并发=1）。
+v3.0 起所有执行入口已封堵；v2.0 新引擎请使用 core/workflow/builder.py
+（并行工作流模板：core/workflow/templates/v2_stock_analysis_workflow.py）。
+计划于 v4.0 整体删除。
+详见 docs/99-archive/deprecated-features/legacy-agents-deprecation.md
+"""
 
 from typing import Dict, Any
 from langchain_openai import ChatOpenAI
@@ -17,7 +24,12 @@ logger = get_logger("default")
 
 
 class GraphSetup:
-    """Handles the setup and configuration of the agent graph."""
+    """⛔ 已废弃（v1.0 legacy）：构建 v1.0 串行分析图。
+
+    v3.0 起执行入口已封堵，新代码请勿使用；
+    v2.0 新引擎请使用 core/workflow/builder.py。
+    详见 docs/99-archive/deprecated-features/legacy-agents-deprecation.md
+    """
 
     def __init__(
         self,

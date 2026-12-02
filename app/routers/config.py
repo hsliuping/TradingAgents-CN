@@ -975,12 +975,20 @@ async def get_embedding_providers(
 @router.post("/llm/providers/{provider_id}/test", response_model=dict)
 async def test_provider_api(
     provider_id: str,
+    payload: Optional[dict] = None,
     current_user: User = Depends(get_current_user)
 ):
-    """测试厂家API密钥"""
+    """测试厂家API密钥（payload 可携带表单未保存的凭据/测试模型）"""
     try:
         logger.info(f"🧪 收到API测试请求 - provider_id: {provider_id}")
-        result = await config_service.test_provider_api(provider_id)
+        overrides = None
+        if payload:
+            overrides = {
+                key: str(payload.get(key)).strip()
+                for key in ("api_key", "base_url", "test_model", "display_name")
+                if payload.get(key)
+            }
+        result = await config_service.test_provider_api(provider_id, overrides=overrides)
         logger.info(f"🧪 API测试结果: {result}")
         return result
     except Exception as e:

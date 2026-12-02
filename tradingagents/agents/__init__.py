@@ -1,3 +1,10 @@
+"""⛔ 已废弃（v1.0 legacy）：旧版 Agent 包（market_analyst / bull_researcher 等）。
+
+v3.0 起旧版 Agent 的执行入口已全部封堵；v2.0 新 Agent 位于 core/agents/。
+请勿在新代码中使用本包导出；计划于 v4.0 删除。
+详见 docs/99-archive/deprecated-features/legacy-agents-deprecation.md
+"""
+
 from .utils.agent_utils import Toolkit, create_msg_delete
 from .utils.agent_states import AgentState, InvestDebateState, RiskDebateState
 from .utils import memory as _legacy_memory_module

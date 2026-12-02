@@ -1786,11 +1786,13 @@ const loadTabData = async (tab: string) => {
 // 🔥 计算属性：按启用状态排序的厂家列表（启用的在上面，禁用的在下面）
 const sortedProviders = computed(() => {
   return [...providers.value].sort((a, b) => {
-    // Modelflare（白金赞助商）始终置顶
-    const aPinned = a.name === 'modelflare'
-    const bPinned = b.name === 'modelflare'
-    if (aPinned && !bPinned) return -1
-    if (!aPinned && bPinned) return 1
+    // 赞助商（白金）始终置顶：X6.AI、Modelflare 放最前，其余按默认顺序
+    const PINNED_PROVIDERS = ['x6', 'modelflare']
+    const aPinned = PINNED_PROVIDERS.indexOf(a.name)
+    const bPinned = PINNED_PROVIDERS.indexOf(b.name)
+    if (aPinned !== -1 && bPinned === -1) return -1
+    if (aPinned === -1 && bPinned !== -1) return 1
+    if (aPinned !== -1 && bPinned !== -1) return aPinned - bPinned
     // 启用的排在前面（is_active=true 返回 -1）
     if (a.is_active && !b.is_active) return -1
     if (!a.is_active && b.is_active) return 1

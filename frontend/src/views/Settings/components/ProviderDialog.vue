@@ -211,6 +211,20 @@
         </div>
       </el-form-item>
 
+      <el-form-item label="限速(次/分钟)" prop="rate_limit_per_minute">
+        <el-input-number
+          v-model="formData.rate_limit_per_minute"
+          :min="0"
+          :max="10000"
+          :step="10"
+          controls-position="right"
+          style="width: 220px"
+        />
+        <div class="form-tip">
+          💡 LLM 请求限速（次/分钟），0 表示不限速。按 IP 限流的网关建议填写（如 X6.AI 限 120 次/分钟，建议填 100）
+        </div>
+      </el-form-item>
+
       <el-form-item label="状态">
         <el-switch 
           v-model="formData.is_active"
@@ -223,6 +237,15 @@
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="handleClose">取消</el-button>
+        <el-button
+          type="success"
+          plain
+          :loading="testing"
+          :disabled="!formData.name"
+          @click="handleTest"
+        >
+          测试
+        </el-button>
         <el-button type="primary" @click="handleSubmit" :loading="submitting">
           {{ isEdit ? '更新' : '添加' }}
         </el-button>
@@ -261,6 +284,7 @@ const emit = defineEmits<{
 // 表单引用
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
+const testing = ref(false)
 const selectedPreset = ref('')
 
 // 是否为编辑模式
@@ -293,6 +317,18 @@ const openRegisterUrl = () => {
 
 // 预设厂家数据
 const presetProviders = [
+  {
+    name: 'x6',
+    display_name: 'X6.AI',
+    description: 'X6.AI聚合网关，一个Key直连Claude、GPT、Gemini、Grok及国产主流模型等100+模型，缓存命中保底91%，会员$5/月起，注册送8折、9折优惠券',
+    website: 'https://x6.ai',
+    api_doc_url: 'https://x6.ai/en/docs',
+    default_base_url: 'https://api.x6.ai/v1',
+    rate_limit_per_minute: 100,  // X6 按 IP 限流约 120 次/分钟，预设默认 100
+    supported_features: ['chat', 'completion', 'function_calling', 'streaming'],
+    register_url: 'https://console.x6.ai/register?code=DqgvJ9MT',
+    register_guide: '如果您还没有 X6.AI 账号，请先注册并获取 API Key：'
+  },
   {
     name: 'modelflare',
     display_name: 'Modelflare',
@@ -485,6 +521,7 @@ const formData = ref<ProviderFormData>({
   api_secret: '',
   embedding_model: '',  // 🔥 新增：Embedding 模型字段
   test_model: '',  // 🔥 新增：测试模型字段
+  rate_limit_per_minute: 0,  // LLM 请求限速（0=不限速）
   supported_features: [],
   is_active: true
 })
@@ -516,6 +553,7 @@ const resetForm = () => {
     api_secret: '',
     embedding_model: '',  // 🔥 新增：Embedding 模型字段
     test_model: '',  // 🔥 新增：测试模型字段
+    rate_limit_per_minute: 0,  // LLM 请求限速（0=不限速）
     supported_features: [],
     is_active: true
   }
@@ -525,7 +563,7 @@ const resetForm = () => {
 // 监听props变化，更新表单数据
 watch(() => props.provider, (newProvider) => {
   if (newProvider && Object.keys(newProvider).length > 0) {
-    formData.value = { ...newProvider }
+    formData.value = { ...newProvider, rate_limit_per_minute: newProvider.rate_limit_per_minute ?? 0 }
   } else {
     resetForm()
   }
@@ -538,6 +576,7 @@ const handlePresetChange = (presetName: string) => {
   const preset = presetProviders.find(p => p.name === presetName)
   if (preset) {
     formData.value = {
+      rate_limit_per_minute: 0,
       ...preset,
       is_active: true
     }
@@ -556,8 +595,7 @@ const handleClose = () => {
 }
 
 // 处理提交
-const handleSubmit = async () => {
-  try {
+const handleSubmit = async () => {  try {
     await formRef.value?.validate()
     submitting.value = true
 
@@ -604,6 +642,40 @@ const handleSubmit = async () => {
     ElMessage.error(isEdit.value ? '更新失败' : '添加失败')
   } finally {
     submitting.value = false
+  }
+}
+
+// 测试连接：直接使用表单当前填写的 API Key / 地址 / 测试模型，无需先保存
+const handleTest = async () => {
+  if (!formData.value.name) {
+    ElMessage.warning('请先填写厂家ID')
+    return
+  }
+
+  const providerId = String(props.provider?.id || formData.value.name)
+  const overrides: { api_key?: string; base_url?: string; test_model?: string; display_name?: string } = {}
+
+  const rawKey = (formData.value.api_key || '').trim()
+  // 截断密钥/占位符不代表真实密钥，交由后端使用已保存或环境变量的密钥
+  if (rawKey && !rawKey.includes('...') && !rawKey.startsWith('your_') && !rawKey.startsWith('your-')) {
+    overrides.api_key = rawKey
+  }
+  if (formData.value.default_base_url) overrides.base_url = formData.value.default_base_url
+  if (formData.value.test_model) overrides.test_model = formData.value.test_model
+  if (formData.value.display_name) overrides.display_name = formData.value.display_name
+
+  testing.value = true
+  try {
+    const result = await configApi.testProviderAPI(providerId, overrides)
+    if (result.success) {
+      ElMessage.success(result.message || '连接测试通过')
+    } else {
+      ElMessage.error(result.message || '连接测试失败')
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.detail || error?.message || '连接测试失败')
+  } finally {
+    testing.value = false
   }
 }
 </script>

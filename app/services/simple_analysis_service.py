@@ -525,7 +525,11 @@ def _get_default_provider_by_model(model_name: str) -> str:
 
         # Modelflare 聚合网关
         'gpt-5.6-sol': 'modelflare',
-        'claude-fable-5-2': 'modelflare'
+        'claude-fable-5-2': 'modelflare',
+
+        # X6.AI 聚合网关
+        'zhipu/glm-5.3-flash-discount': 'x6',
+        'deepseek/deepseek-chat': 'x6'
     }
 
     provider = model_provider_map.get(model_name, 'dashscope')  # 默认使用阿里百炼

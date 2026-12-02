@@ -602,6 +602,41 @@ class ChatModelflareOpenAI(OpenAICompatibleBase):
         )
 
 
+class ChatX6OpenAI(OpenAICompatibleBase):
+    """X6.AI 聚合网关 OpenAI兼容适配器
+
+    一把 Key 调用 DeepSeek、Claude 等多厂模型，模型 ID 为 {vendor}/{model} 格式
+    （如 deepseek/deepseek-chat）。
+    """
+
+    def __init__(
+        self,
+        model: str = "zhipu/glm-5.3-flash-discount",
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+        temperature: float = 0.1,
+        max_tokens: Optional[int] = None,
+        **kwargs
+    ):
+        if base_url is None:
+            env_base_url = os.getenv("X6_BASE_URL")
+            if env_base_url and not env_base_url.startswith('your_'):
+                base_url = env_base_url
+            else:
+                base_url = "https://api.x6.ai/v1"
+
+        super().__init__(
+            provider_name="x6",
+            model=model,
+            api_key_env_var="X6_API_KEY",
+            base_url=base_url,
+            api_key=api_key,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            **kwargs
+        )
+
+
 # 支持的OpenAI兼容模型配置
 OPENAI_COMPATIBLE_PROVIDERS = {
     "deepseek": {
@@ -673,6 +708,15 @@ OPENAI_COMPATIBLE_PROVIDERS = {
         "models": {
             "gpt-5.6-sol": {"context_length": 128000, "supports_function_calling": True},
             "claude-fable-5-2": {"context_length": 128000, "supports_function_calling": True},
+        }
+    },
+    "x6": {
+        "adapter_class": ChatX6OpenAI,
+        "base_url": "https://api.x6.ai/v1",
+        "api_key_env": "X6_API_KEY",
+        "models": {
+            "zhipu/glm-5.3-flash-discount": {"context_length": 128000, "supports_function_calling": True},
+            "deepseek/deepseek-chat": {"context_length": 128000, "supports_function_calling": True},
         }
     },
     "custom_openai": {

@@ -444,7 +444,7 @@ const importingForProvider = ref(false)
 const exportingForProvider = ref(false)
 
 // 聚合平台列表
-const aggregatorProviders = ['modelflare', '302ai', 'aihubmix', 'oneapi', 'newapi', 'openrouter', 'volcengine', 'volcengine_coding', 'custom_aggregator']
+const aggregatorProviders = ['x6', 'modelflare', '302ai', 'aihubmix', 'oneapi', 'newapi', 'openrouter', 'volcengine', 'volcengine_coding', 'custom_aggregator']
 
 // 计算属性：判断当前选择的是否为聚合平台
 const isAggregatorProvider = computed(() => {
@@ -1069,6 +1069,10 @@ const getPresetModels = (providerName: string): ModelInfo[] => {
       { name: "claude-fable-5-2", display_name: "Claude Fable 5.2", input_price_per_1k: null, output_price_per_1k: null, context_length: 200000, currency: "USD" },
       { name: "claude-opus-5-5", display_name: "Claude Opus 5.5", input_price_per_1k: null, output_price_per_1k: null, context_length: 200000, currency: "USD" },
       { name: "glm-5.3-flash", display_name: "GLM 5.3 Flash", input_price_per_1k: null, output_price_per_1k: null, context_length: 128000, currency: "CNY" },
+    ],
+    "x6": [
+      { name: "zhipu/glm-5.3-flash-discount", display_name: "GLM 5.3 Flash Discount (X6.AI)", input_price_per_1k: null, output_price_per_1k: null, context_length: 128000, currency: "CNY" },
+      { name: "deepseek/deepseek-chat", display_name: "DeepSeek Chat (X6.AI)", input_price_per_1k: null, output_price_per_1k: null, context_length: 128000, currency: "CNY" },
     ],
     "302ai": [
       { name: "gpt-6.1-sol", display_name: "GPT-6.1 Sol", input_price_per_1k: 0.002, output_price_per_1k: 0.01, context_length: 1050000, currency: "USD" },

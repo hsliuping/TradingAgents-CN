@@ -19,6 +19,7 @@ class LLMProvider(str, Enum):
     OLLAMA = "ollama"
     OPENROUTER = "openrouter"
     MODELFLARE = "modelflare"  # Modelflare 聚合网关
+    X6 = "x6"  # X6.AI 聚合网关
 
 
 class MessageRole(str, Enum):
@@ -141,6 +142,11 @@ class LLMConfig(BaseModel):
                 "base_url": "https://modelflare.dev/v1",
                 "model": os.getenv("MODELFLARE_MODEL", "gpt-5.6-sol"),
             },
+            LLMProvider.X6: {
+                "api_key": os.getenv("X6_API_KEY"),
+                "base_url": "https://api.x6.ai/v1",
+                "model": os.getenv("X6_MODEL", "zhipu/glm-5.3-flash-discount"),
+            },
         }
         
         config_data = config_map[provider]
@@ -156,6 +162,7 @@ class LLMConfig(BaseModel):
                 LLMProvider.GOOGLE: "GOOGLE_API_KEY",
                 LLMProvider.ANTHROPIC: "ANTHROPIC_API_KEY",
                 LLMProvider.MODELFLARE: "MODELFLARE_API_KEY",
+                LLMProvider.X6: "X6_API_KEY",
             }
             expected_env_key = env_key_map.get(provider, "API_KEY")
             logger.warning(

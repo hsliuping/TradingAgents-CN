@@ -1,9 +1,9 @@
 ﻿{
-    "build_type":  "portable",
-    "version":  "3.0.1",
-    "build_timestamp":  "20261126-202317",
-    "build_date":  "2026-11-26T12:23:17Z",
-    "build_unix":  1795724597,
-    "git_commit":  "120678899",
-    "full_version":  "3.0.1-build20261126-202317"
+    "build_type":  "installer",
+    "version":  "3.0.3",
+    "build_timestamp":  "20261202-122202",
+    "build_date":  "2026-12-02T04:22:02Z",
+    "build_unix":  1796214122,
+    "git_commit":  "028bdbce6",
+    "full_version":  "3.0.3-build20261202-122202"
 }

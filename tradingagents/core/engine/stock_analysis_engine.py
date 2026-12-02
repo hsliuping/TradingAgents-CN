@@ -60,14 +60,13 @@ class AnalysisResult:
 
 class StockAnalysisEngine:
     """
-    股票分析引擎
-    
-    协调多个 Agent 完成股票分析流程：
-    1. 初始化分析上下文
-    2. 按顺序执行各分析阶段
-    3. 收集和返回分析结果
-    
-    用法:
+    ⛔ 已废弃（v1.0 legacy）：股票分析引擎（串行执行各分析阶段）。
+
+    v3.0 起已封堵，请勿在新代码中使用；v2.0 新引擎请使用
+    core/workflow/builder.py + core/workflow/templates/v2_stock_analysis_workflow.py。
+    详见 docs/99-archive/deprecated-features/legacy-agents-deprecation.md
+
+    历史用法（仅供参考）:
         engine = StockAnalysisEngine(llm_provider=llm)
         result = engine.analyze(
             ticker="000858.SZ",
@@ -102,6 +101,11 @@ class StockAnalysisEngine:
             memory_enabled: 是否启用 Memory 功能
             config: 配置字典（用于创建 Memory 等）
         """
+        logger.warning(
+            "⛔ [已废弃] StockAnalysisEngine（v1.0 legacy）被实例化——"
+            "v3.0 起入口已封堵，新代码请勿使用。"
+            "详见 docs/99-archive/deprecated-features/legacy-agents-deprecation.md"
+        )
         self.llm_provider = llm_provider
         self.selected_analysts = selected_analysts
         self.enable_data_lineage = enable_data_lineage

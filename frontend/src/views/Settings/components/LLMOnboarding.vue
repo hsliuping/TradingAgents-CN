@@ -60,7 +60,7 @@
               <el-form-item label="服务名称" prop="name">
                 <el-input
                   v-model="form.name"
-                  placeholder="如 modelflare、custom"
+                  placeholder="如 x6、modelflare、custom"
                   maxlength="64"
                   show-word-limit
                   clearable

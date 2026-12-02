@@ -183,4 +183,5 @@ node_modules
 _tdx_test/
 local/
 core/memory/__pycache__/
+install/vendors/
 

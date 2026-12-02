@@ -15,8 +15,20 @@ from app.routers.auth_db import get_current_user
 from app.core.database import get_mongo_db, get_redis_client
 from app.services.database_service import DatabaseService
 
-router = APIRouter(prefix="/database", tags=["数据库管理"])
 logger = logging.getLogger("webapi")
+
+async def require_admin(current_user: dict = Depends(get_current_user)) -> dict:
+    """仅允许管理员访问数据库管理接口（备份/导出/导入/清理等高危操作）"""
+    if not current_user.get("is_admin", False):
+        raise HTTPException(status_code=403, detail="需要管理员权限")
+    return current_user
+
+
+router = APIRouter(
+    prefix="/database",
+    tags=["数据库管理"],
+    dependencies=[Depends(require_admin)],
+)
 
 # 请求模型
 class BackupRequest(BaseModel):
