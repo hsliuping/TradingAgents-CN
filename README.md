@@ -277,6 +277,8 @@ npm run dev                     # 默认 http://localhost:3000
 
 行情与财务数据来自 [Tushare](https://tushare.pro/) / [AKShare](https://github.com/akfamily/akshare) / [BaoStock](https://www.baostock.com/) 等公开接口，需自行注册获取 token。
 
+美股公开财报也可直接接入免密钥的 [SEC EDGAR Filings MCP Server](https://mcpstamp.com/free-servers/sec-edgar-filings-10k-8k-mcp/)，实时查询 10-K、10-Q 与 8-K 公告。
+
 ## 参与共建（招募中）
 
 我们正在寻找**志同道合的开源人才**，一起把 TradingAgents-CN 做得更好。
