@@ -118,7 +118,9 @@ def rsi(close: pd.Series, n: int = 14, method: str = 'ema') -> pd.Series:
 
     rs = avg_gain / (avg_loss.replace(0, np.nan))
     rsi_val = 100 - (100 / (1 + rs))
-    return rsi_val
+    # The zero-loss limit is 100 when there is a gain and a closing price.
+    no_loss = avg_loss.eq(0) & avg_gain.gt(0) & close.notna()
+    return rsi_val.mask(no_loss, 100.0)
 
 
 def boll(close: pd.Series, n: int = 20, k: float = 2.0, min_periods: int = None) -> pd.DataFrame:
