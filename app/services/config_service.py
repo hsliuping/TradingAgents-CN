@@ -1926,6 +1926,22 @@ class ConfigService:
 
                         # 直接传入 token 给 pro_api，不调用 set_token 避免写 tk.csv 文件
                         pro = ts.pro_api(api_key)
+
+                        #修复TuShare支持自定义api
+                        if ds_config.endpoint and "..." not in ds_config.endpoint:
+                            pro._DataApi__http_url = ds_config.endpoint
+                        else:
+                            # 从数据库中获取完整的 API Key
+                            system_config = await self.get_system_config()
+                            db_config = None
+                            if system_config:
+                                for ds in system_config.data_source_configs:
+                                    if ds.name == ds_config.name:
+                                        db_config = ds
+                                        break
+                            if db_config and db_config.endpoint:
+                                pro._DataApi__http_url = db_config.endpoint
+
                         # 获取交易日历（轻量级测试）
                         df = pro.trade_cal(exchange='SSE', start_date='20240101', end_date='20240101')
                     finally:
