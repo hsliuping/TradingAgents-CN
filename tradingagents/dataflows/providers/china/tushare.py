@@ -114,6 +114,55 @@ class TushareProvider(BaseStockDataProvider):
 
         return None
 
+    def _get_endpoint_from_database(self) -> Optional[str]:
+        """
+        从数据库读取 Tushare endpoint
+
+        优先级：数据库配置 > 环境变量
+        这样用户在 Web 后台修改配置后可以立即生效
+        """
+        try:
+            self.logger.info("🔍 [DB查询] 开始从数据库读取 endpoint...")
+            from app.core.database import get_mongo_db_sync
+            db = get_mongo_db_sync()
+            config_collection = db.system_configs
+
+            # 获取最新的激活配置
+            self.logger.info("🔍 [DB查询] 查询 is_active=True 的配置...")
+            config_data = config_collection.find_one(
+                {"is_active": True},
+                sort=[("version", -1)]
+            )
+
+            if config_data:
+                self.logger.info(f"✅ [DB查询] 找到激活配置，版本: {config_data.get('version')}")
+                if config_data.get('data_source_configs'):
+                    self.logger.info(f"✅ [DB查询] 配置中有 {len(config_data['data_source_configs'])} 个数据源")
+                    for ds_config in config_data['data_source_configs']:
+                        ds_type = ds_config.get('type')
+                        self.logger.info(f"🔍 [DB查询] 检查数据源: {ds_type}")
+                        if ds_type == 'tushare':
+                            endpoint = ds_config.get('endpoint')
+                            self.logger.info(
+                                f"✅ [DB查询] 找到 Tushare 配置，endpoint 长度: {len(endpoint) if endpoint else 0}")
+                            if endpoint and endpoint.strip().startswith("http"):
+                                self.logger.info(f"✅ [DB查询] endpoint 有效 (长度: {len(endpoint)})")
+                                return endpoint
+                            else:
+                                self.logger.warning(f"⚠️ [DB查询] endpoint 无效或为占位符")
+                else:
+                    self.logger.warning("⚠️ [DB查询] 配置中没有 data_source_configs")
+            else:
+                self.logger.warning("⚠️ [DB查询] 未找到激活的配置")
+
+            self.logger.info("⚠️ [DB查询] 数据库中未找到有效的 Tushare endpoint")
+        except Exception as e:
+            self.logger.error(f"❌ [DB查询] 从数据库读取 endpoint 失败: {e}")
+            import traceback
+            self.logger.error(f"❌ [DB查询] 堆栈跟踪:\n{traceback.format_exc()}")
+
+        return None
+
     def _ensure_api_client(self, validate: bool = False) -> bool:
         """确保 Tushare API Client 已初始化。Tushare 是 HTTP API，不维护长连接。
 
@@ -165,6 +214,11 @@ class TushareProvider(BaseStockDataProvider):
                     # 直接传入 token 给 pro_api，不调用 set_token 避免写 tk.csv 文件
                     # ts.set_token(token) 会把 token 缓存到 ~/tk.csv，在沙箱等受限环境会 Permission denied
                     api = ts.pro_api(token)
+
+                    # tushare增加自定义api接口支持
+                    endpoint = self._get_endpoint_from_database()
+                    if endpoint:
+                        api._DataApi__http_url = endpoint.strip()
 
                     if validate:
                         test_data = api.stock_basic(list_status='L', limit=1)
