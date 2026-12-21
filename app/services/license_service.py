@@ -6,9 +6,9 @@
 保持 app.services.license_service 的对外签名不变，社区版调用方零改动。
 """
 
-from core.licensing.community_stub import (  # noqa: F401
+from core.licensing.unlocked_stub import (  # noqa: F401
     LicenseInfo,
-    CommunityLicenseService as LicenseService,
+    UnlockedLicenseService as LicenseService,
     get_license_service,
     FREE_ACCESS_FEATURES,
 )

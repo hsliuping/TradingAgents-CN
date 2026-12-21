@@ -8,7 +8,7 @@
 """
 
 from .models import License, LicenseFeatures, LicenseTier  # noqa: F401
-from .community_stub import CommunityLicenseManager as LicenseManager  # noqa: F401
+from .unlocked_stub import UnlockedLicenseManager as LicenseManager  # noqa: F401
 
 __all__ = [
     "License",
