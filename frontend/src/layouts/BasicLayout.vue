@@ -59,15 +59,9 @@
       <main class="main-content">
         <div class="content-wrapper" :class="{ 'content-wrapper--full': isFullWidthRoute }">
           <router-view v-slot="{ Component, route }">
-            <transition
-              :name="route.meta.transition || 'fade'"
-              mode="out-in"
-              appear
-            >
-              <keep-alive :include="keepAliveComponents">
-                <component :is="Component" :key="route.fullPath" />
-              </keep-alive>
-            </transition>
+            <keep-alive :include="keepAliveComponents">
+              <component :is="Component" :key="route.path" />
+            </keep-alive>
           </router-view>
         </div>
       </main>

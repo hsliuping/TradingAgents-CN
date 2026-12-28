@@ -7,6 +7,7 @@ import { ElMessage } from 'element-plus'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
 import { isJdyunMode } from '@/utils/config'
+import BasicLayout from '@/layouts/BasicLayout.vue'
 // Pro 专属路由（v3.6.0 社区版开源分离 M1）：集中定义于 pro.routes.ts，
 // 社区版发布时整文件替换为空导出，本文件无需修改
 import { proWorkflowRoutes, proTradingSystemRoutes, proAnalysisChildren, proSettingsChildren, proLearningChildren } from './pro.routes'
@@ -35,7 +36,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/dashboard',
     name: 'Dashboard',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '仪表板',
       icon: 'Dashboard',
@@ -57,7 +58,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/help',
     name: 'Help',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '使用手册',
       icon: 'QuestionFilled',
@@ -80,7 +81,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/guide',
     name: 'Guide',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '使用指南',
       icon: 'Document',
@@ -102,7 +103,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/analysis',
     name: 'Analysis',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     redirect: '/analysis/single',
     meta: { requiresAuth: true },
     children: [
@@ -124,7 +125,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/screening',
     name: 'StockScreening',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '股票筛选',
       icon: 'Search',
@@ -147,7 +148,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/favorites',
     name: 'Favorites',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '股票关注列表',
       icon: 'Star',
@@ -169,7 +170,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/learning',
     name: 'Learning',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '学习中心',
       icon: 'Reading',
@@ -229,7 +230,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/stocks',
     name: 'Stocks',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '股票详情',
       icon: 'TrendCharts',
@@ -256,7 +257,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/tasks',
     name: 'TaskCenter',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     redirect: '/tasks/unified',
     meta: {
       title: '任务中心',
@@ -285,7 +286,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/assistant',
     name: 'Assistant',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '智能助手',
       icon: 'ChatDotRound',
@@ -307,7 +308,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/debug/embedded-nanobot',
     name: 'EmbeddedNanobotDebug',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '助手调试',
       hideInMenu: true,
@@ -330,7 +331,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/memory',
     name: 'Memory',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '对象记忆',
       icon: 'Coin',
@@ -353,7 +354,7 @@ const routes: RouteRecordRaw[] = [
     // Skill 中心（v3.6.0 起免费开放，随社区版开源）
     path: '/skills',
     name: 'SkillCenter',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: 'Skill 中心',
       icon: 'MagicStick',
@@ -385,7 +386,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/reports',
     name: 'Reports',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '分析报告',
       icon: 'Document',
@@ -425,7 +426,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/settings',
     name: 'Settings',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '设置',
       icon: 'Setting',
@@ -584,7 +585,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/paper',
     name: 'PaperTrading',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '模拟交易',
       icon: 'CreditCard',
@@ -606,7 +607,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/portfolio',
     name: 'Portfolio',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '持仓分析',
       icon: 'PieChart',
@@ -628,7 +629,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/review',
     name: 'TradeReview',
-    component: () => import('@/layouts/BasicLayout.vue'),
+    component: BasicLayout,
     meta: {
       title: '操作复盘',
       icon: 'TrendCharts',
