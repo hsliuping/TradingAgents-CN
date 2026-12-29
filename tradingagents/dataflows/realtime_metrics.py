@@ -4,7 +4,8 @@
 """
 import logging
 from typing import Optional, Dict, Any
-from datetime import datetime
+from datetime import datetime, time, timezone
+from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,26 @@ def _get_mongo_db(db_client):
     db_name = _resolve_mongodb_name(db_client)
     logger.debug(f"🔍 [实时PE计算] 使用 MongoDB 库: {db_name}")
     return db_client[db_name]
+
+
+def _updated_after_close(updated_at: Any) -> bool:
+    """按上海时间判断基础数据是否已在今天收盘后更新。"""
+    if isinstance(updated_at, str):
+        # basics_sync_service 将 datetime.utcnow() 写成无时区的 ISO 字符串。
+        try:
+            updated_at = datetime.fromisoformat(updated_at)
+        except ValueError:
+            return False
+        if updated_at.tzinfo is None:
+            updated_at = updated_at.replace(tzinfo=timezone.utc)
+    if not isinstance(updated_at, datetime):
+        return False
+
+    shanghai = ZoneInfo("Asia/Shanghai")
+    # tushare_sync_service 写入的无时区 datetime 已是北京时间。
+    if updated_at.tzinfo is not None:
+        updated_at = updated_at.astimezone(shanghai)
+    return updated_at.date() == datetime.now(shanghai).date() and updated_at.time() >= time(15)
 
 
 def calculate_realtime_pe_pb(
@@ -164,28 +185,7 @@ def calculate_realtime_pe_pb(
         logger.info(f"   ✓ stock_basic_info 更新时间: {basic_info_updated_at}")
 
         # 🔥 3. 判断是否需要重新计算市值
-        # 如果 stock_basic_info 的更新时间在今天收盘后（15:00之后），说明数据已经是最新的
-        from datetime import datetime, time as dtime
-        from zoneinfo import ZoneInfo
-
-        need_recalculate = True
-        if basic_info_updated_at:
-            # 确保时间带有时区信息
-            if isinstance(basic_info_updated_at, datetime):
-                if basic_info_updated_at.tzinfo is None:
-                    basic_info_updated_at = basic_info_updated_at.replace(tzinfo=ZoneInfo("Asia/Shanghai"))
-
-                # 获取今天的日期
-                today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
-                update_date = basic_info_updated_at.date()
-                update_time = basic_info_updated_at.time()
-
-                # 如果更新日期是今天，且更新时间在15:00之后，说明数据已经是今天收盘后的最新数据
-                if update_date == today and update_time >= dtime(15, 0):
-                    need_recalculate = False
-                    logger.info(f"   💡 stock_basic_info 已在今天收盘后更新，直接使用其数据")
-
-        if not need_recalculate:
+        if _updated_after_close(basic_info_updated_at):
             # 直接使用 stock_basic_info 的数据，不需要重新计算
             logger.info(f"   ✓ 使用 stock_basic_info 的最新数据（无需重新计算）")
 
@@ -228,33 +228,10 @@ def calculate_realtime_pe_pb(
 
         # 方案2：使用 market_quotes 的 pre_close（昨日收盘价）反推股本
         elif pre_close and pre_close > 0 and total_mv_yi and total_mv_yi > 0:
-            # 🔥 关键：判断 total_mv_yi 是昨天的还是今天的
-            # 如果 stock_basic_info 更新时间在今天收盘前，说明 total_mv_yi 是昨天的市值
-            # 如果更新时间在今天收盘后，说明 total_mv_yi 是今天的市值，需要用 realtime_price 反推
-
-            # 判断 stock_basic_info 是否是昨天的数据
-            is_yesterday_data = True
-            if basic_info_updated_at and isinstance(basic_info_updated_at, datetime):
-                if basic_info_updated_at.tzinfo is None:
-                    basic_info_updated_at = basic_info_updated_at.replace(tzinfo=ZoneInfo("Asia/Shanghai"))
-                today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
-                update_date = basic_info_updated_at.date()
-                update_time = basic_info_updated_at.time()
-                # 如果更新日期是今天，且更新时间在15:00之后，说明是今天的数据
-                if update_date == today and update_time >= dtime(15, 0):
-                    is_yesterday_data = False
-
-            if is_yesterday_data:
-                # total_mv_yi 是昨天的市值，用 pre_close 反推股本
-                total_shares_wan = (total_mv_yi * 10000) / pre_close
-                yesterday_mv_yi = total_mv_yi
-                logger.info(f"   ✓ stock_basic_info 是昨天的数据，用 pre_close 反推总股本: {total_mv_yi:.2f}亿元 / {pre_close:.2f}元 = {total_shares_wan:.2f}万股")
-            else:
-                # total_mv_yi 是今天的市值，用 realtime_price 反推股本
-                total_shares_wan = (total_mv_yi * 10000) / realtime_price
-                yesterday_mv_yi = (total_shares_wan * pre_close) / 10000
-                logger.info(f"   ✓ stock_basic_info 是今天的数据，用 realtime_price 反推总股本: {total_mv_yi:.2f}亿元 / {realtime_price:.2f}元 = {total_shares_wan:.2f}万股")
-                logger.info(f"   ✓ 昨日市值: {total_shares_wan:.2f}万股 × {pre_close:.2f}元 / 10000 = {yesterday_mv_yi:.2f}亿元")
+            # 今日收盘后的数据已在上方直接返回，这里沿用昨日市值。
+            total_shares_wan = (total_mv_yi * 10000) / pre_close
+            yesterday_mv_yi = total_mv_yi
+            logger.info(f"   ✓ 用 pre_close 反推总股本: {total_mv_yi:.2f}亿元 / {pre_close:.2f}元 = {total_shares_wan:.2f}万股")
 
         # 方案3：只有 total_mv_yi，没有 pre_close（market_quotes 数据不完整）
         elif total_mv_yi and total_mv_yi > 0:
