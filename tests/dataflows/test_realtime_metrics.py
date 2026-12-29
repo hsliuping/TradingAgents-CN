@@ -1,6 +1,9 @@
 """
 测试实时PE/PB计算功能
 """
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
 import pytest
 from tradingagents.dataflows.realtime_metrics import (
     calculate_realtime_pe_pb,
@@ -113,6 +116,48 @@ def test_calculate_realtime_pe_pb_with_mock_data(monkeypatch):
     assert client.accessed == ["tradingagentscn"]
 
 
+@pytest.mark.parametrize("timestamp, latest", [
+    ("utc_iso", True),
+    ("offset_iso", True),
+    ("utc_aware", True),
+    ("shanghai_naive", True),
+    ("before_close", False),
+    ("before_close_utc_iso", False),
+    ("next_day_in_shanghai", False),
+    ("yesterday", False),
+    ("invalid", False),
+])
+def test_realtime_pe_uses_shanghai_close(monkeypatch, timestamp, latest):
+    """基础数据已含今日涨幅时，不能再把昨日到今日的涨幅乘一次。"""
+    monkeypatch.setattr("tradingagents.dataflows.realtime_metrics._resolve_mongodb_name", lambda *args: "test")
+    close = datetime.now(ZoneInfo("Asia/Shanghai")).replace(hour=15, minute=0, second=0, microsecond=0)
+    utc_close = close.astimezone(timezone.utc)
+    updated_at = {
+        "utc_iso": utc_close.replace(tzinfo=None).isoformat(),
+        "offset_iso": utc_close.isoformat(),
+        "utc_aware": utc_close,
+        "shanghai_naive": close.replace(tzinfo=None),
+        "before_close": (utc_close - timedelta(seconds=1)).isoformat(),
+        "before_close_utc_iso": (utc_close - timedelta(seconds=1)).replace(tzinfo=None).isoformat(),
+        "next_day_in_shanghai": utc_close + timedelta(hours=9),
+        "yesterday": (utc_close - timedelta(days=1)).isoformat(),
+        "invalid": "N/A",
+    }[timestamp]
+    client = _MockClient({"test": _MockDB(
+        quotes=[{"code": "000001", "close": 11.0, "pre_close": 10.0}],
+        basics=[{
+            "code": "000001", "source": "tushare", "updated_at": updated_at,
+            "pe_ttm": 11.0, "pb": 2.2, "total_mv": 11.0,
+        }],
+    )})
+
+    result = calculate_realtime_pe_pb("000001", client)
+    assert result is not None
+    assert result["is_realtime"] is not latest
+    assert result["pe_ttm"] == (11.0 if latest else 12.1)
+    assert result["market_cap"] == (11.0 if latest else 12.1)
+
+
 def test_resolve_mongodb_name_prefers_settings(monkeypatch):
     """PE 计算必须使用配置库名，不能写死 tradingagents。"""
     from tradingagents.dataflows.realtime_metrics import _resolve_mongodb_name
@@ -189,7 +234,7 @@ def test_get_pe_pb_with_fallback_success(monkeypatch):
     monkeypatch.setattr(metrics_module, "calculate_realtime_pe_pb", mock_calculate)
     
     # 执行测试
-    result = get_pe_pb_with_fallback("000001", None)
+    result = get_pe_pb_with_fallback("000001", _MockClient({}))
     
     # 验证结果
     assert result["pe"] == 22.5
